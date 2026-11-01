@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Supply chain hygiene: only install versions published at least a day ago,
+# and run no dependency install scripts unless listed here.
+minimumReleaseAge: 1440
+onlyBuiltDependencies: []

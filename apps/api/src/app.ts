@@ -1,0 +1,53 @@
+import { MODALITIES, URGENCIES } from "@scanbridge/shared";
+import { Hono } from "hono";
+import type { Logger } from "pino";
+
+/** A readiness check returns true when the dependency is usable. */
+export type ReadinessCheck = () => Promise<boolean>;
+
+export interface AppDeps {
+  version: string;
+  logger: Logger;
+  checks: Record<string, ReadinessCheck>;
+  checkTimeoutMs?: number;
+}
+
+async function runCheck(check: ReadinessCheck, timeoutMs: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs);
+  });
+  try {
+    return await Promise.race([check().catch(() => false), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function createApp({ version, logger, checks, checkTimeoutMs = 2_000 }: AppDeps) {
+  const app = new Hono();
+
+  app.get("/healthz", (c) => c.json({ status: "ok", version }));
+
+  app.get("/readyz", async (c) => {
+    const entries = await Promise.all(
+      Object.entries(checks).map(
+        async ([name, check]) => [name, await runCheck(check, checkTimeoutMs)] as const,
+      ),
+    );
+    const results = Object.fromEntries(entries);
+    const ready = entries.every(([, ok]) => ok);
+    return c.json({ status: ready ? "ready" : "not_ready", checks: results }, ready ? 200 : 503);
+  });
+
+  app.get("/v1/catalog", (c) => c.json({ modalities: MODALITIES, urgencies: URGENCIES }));
+
+  app.notFound((c) => c.json({ error: "not_found" }, 404));
+
+  app.onError((error, c) => {
+    logger.error({ err: error, path: c.req.path }, "unhandled error");
+    return c.json({ error: "internal_error" }, 500);
+  });
+
+  return app;
+}
