@@ -1,5 +1,5 @@
 {
-  "id": "de857621-9213-4881-8ec1-66158db9d0b0",
+  "id": "aad59383-d3c5-4044-bd10-69cc51d3b306",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -23,7 +23,7 @@
         },
         "case_id": {
           "name": "case_id",
-          "type": "uuid",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": false
         },
@@ -76,21 +76,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "agent_actions_case_id_cases_id_fk": {
-          "name": "agent_actions_case_id_cases_id_fk",
-          "tableFrom": "agent_actions",
-          "tableTo": "cases",
-          "columnsFrom": [
-            "case_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -103,32 +89,31 @@
       "columns": {
         "id": {
           "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "onchain_id": {
-          "name": "onchain_id",
           "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
+          "primaryKey": true,
+          "notNull": true
         },
-        "facility_id": {
-          "name": "facility_id",
-          "type": "uuid",
+        "facility_address": {
+          "name": "facility_address",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "reader_id": {
-          "name": "reader_id",
-          "type": "uuid",
+        "reader_address": {
+          "name": "reader_address",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
         "modality": {
           "name": "modality",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "jurisdiction": {
+          "name": "jurisdiction",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
@@ -152,11 +137,11 @@
           "primaryKey": false,
           "notNull": true
         },
-        "study_hash": {
-          "name": "study_hash",
-          "type": "text",
+        "deadline": {
+          "name": "deadline",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "report_hash": {
           "name": "report_hash",
@@ -164,33 +149,44 @@
           "primaryKey": false,
           "notNull": false
         },
-        "critical": {
-          "name": "critical",
-          "type": "boolean",
+        "dispute_reason_hash": {
+          "name": "dispute_reason_hash",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": false
         },
-        "claim_deadline": {
-          "name": "claim_deadline",
+        "reader_amount": {
+          "name": "reader_amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "facility_refund": {
+          "name": "facility_refund",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fee": {
+          "name": "fee",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "settled_at": {
+          "name": "settled_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
-        "report_deadline": {
-          "name": "report_deadline",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "review_deadline": {
-          "name": "review_deadline",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,
@@ -198,11 +194,17 @@
         }
       },
       "indexes": {
-        "cases_status_idx": {
-          "name": "cases_status_idx",
+        "cases_status_deadline_idx": {
+          "name": "cases_status_deadline_idx",
           "columns": [
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "deadline",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -217,7 +219,22 @@
           "name": "cases_facility_idx",
           "columns": [
             {
-              "expression": "facility_id",
+              "expression": "facility_address",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "cases_reader_idx": {
+          "name": "cases_reader_idx",
+          "columns": [
+            {
+              "expression": "reader_address",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -229,44 +246,9 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "cases_facility_id_facilities_id_fk": {
-          "name": "cases_facility_id_facilities_id_fk",
-          "tableFrom": "cases",
-          "tableTo": "facilities",
-          "columnsFrom": [
-            "facility_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "cases_reader_id_readers_id_fk": {
-          "name": "cases_reader_id_readers_id_fk",
-          "tableFrom": "cases",
-          "tableTo": "readers",
-          "columnsFrom": [
-            "reader_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "cases_onchain_id_unique": {
-          "name": "cases_onchain_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "onchain_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -287,9 +269,21 @@
           "primaryKey": false,
           "notNull": true
         },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ledger": {
           "name": "ledger",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ledger_closed_at": {
+          "name": "ledger_closed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
@@ -347,23 +341,10 @@
       "name": "facilities",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
         "account_address": {
           "name": "account_address",
           "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
+          "primaryKey": true,
           "notNull": true
         },
         "country": {
@@ -380,43 +361,27 @@
           "notNull": true,
           "default": "'Pending'"
         },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "facilities_account_address_unique": {
-          "name": "facilities_account_address_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "account_address"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.indexer_cursors": {
-      "name": "indexer_cursors",
-      "schema": "",
-      "columns": {
-        "stream": {
-          "name": "stream",
+        "verified_by": {
+          "name": "verified_by",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "cursor": {
-          "name": "cursor",
+        "suspend_reason": {
+          "name": "suspend_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "registered_at": {
+          "name": "registered_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         },
@@ -428,23 +393,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "indexer_cursors_stream_idx": {
-          "name": "indexer_cursors_stream_idx",
-          "columns": [
-            {
-              "expression": "stream",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -452,69 +401,65 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.readers": {
-      "name": "readers",
+    "public.indexer_cursors": {
+      "name": "indexer_cursors",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
+        "stream": {
+          "name": "stream",
+          "type": "text",
           "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+          "notNull": true
         },
-        "account_address": {
-          "name": "account_address",
+        "cursor": {
+          "name": "cursor",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "display_name": {
-          "name": "display_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "license_number": {
-          "name": "license_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "modalities": {
-          "name": "modalities",
+        "ledger": {
+          "name": "ledger",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": true
         },
-        "jurisdictions": {
-          "name": "jurisdictions",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'"
-        },
-        "license_expiry": {
-          "name": "license_expiry",
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.offers": {
+      "name": "offers",
+      "schema": "",
+      "columns": {
+        "case_id": {
+          "name": "case_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
         },
-        "timezone": {
-          "name": "timezone",
+        "reader_address": {
+          "name": "reader_address",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'UTC'"
+          "notNull": true
         },
-        "status": {
-          "name": "status",
-          "type": "record_status",
-          "typeSchema": "public",
+        "until": {
+          "name": "until",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'Pending'"
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -526,13 +471,226 @@
       },
       "indexes": {},
       "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "offers_case_id_reader_address_pk": {
+          "name": "offers_case_id_reader_address_pk",
+          "columns": [
+            "case_id",
+            "reader_address"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.readers": {
+      "name": "readers",
+      "schema": "",
+      "columns": {
+        "account_address": {
+          "name": "account_address",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "record_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Pending'"
+        },
+        "available": {
+          "name": "available",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "modalities": {
+          "name": "modalities",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "license_expiry": {
+          "name": "license_expiry",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verified_by": {
+          "name": "verified_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "suspend_reason": {
+          "name": "suspend_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "completed": {
+          "name": "completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "claim_expired": {
+          "name": "claim_expired",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "disputes_lost": {
+          "name": "disputes_lost",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "disputes_won": {
+          "name": "disputes_won",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'UTC'"
+        },
+        "registered_at": {
+          "name": "registered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.studies": {
+      "name": "studies",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "facility_address": {
+          "name": "facility_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "case_id": {
+          "name": "case_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "study_hash": {
+          "name": "study_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data_key_wrapped": {
+          "name": "data_key_wrapped",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manifest": {
+          "name": "manifest",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "studies_facility_idx": {
+          "name": "studies_facility_idx",
+          "columns": [
+            {
+              "expression": "facility_address",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "readers_account_address_unique": {
-          "name": "readers_account_address_unique",
+        "studies_case_id_unique": {
+          "name": "studies_case_id_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "account_address"
+            "case_id"
+          ]
+        },
+        "studies_study_hash_unique": {
+          "name": "studies_study_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "study_hash"
           ]
         }
       },

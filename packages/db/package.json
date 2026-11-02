@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "generate": "drizzle-kit generate",
-    "migrate": "drizzle-kit migrate"
+    "migrate": "node --env-file-if-exists=../../.env -e \"import('./src/migrate.ts').then(m => m.migrateDb(process.env.DATABASE_URL))\""
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
