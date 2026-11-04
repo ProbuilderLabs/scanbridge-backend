@@ -1,9 +1,9 @@
-import { schema } from "@scanbridge/db";
+import { type Db, schema } from "@scanbridge/db";
 import { freshTestDb, TEST_DATABASE_URL } from "@scanbridge/db/testing";
 import { encodeEvent, rpcEvent, sc } from "@scanbridge/stellar/testing";
 import { Keypair } from "@stellar/stellar-sdk";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createStore } from "./store.ts";
 
 const REGISTRY = "CREGISTRY";
@@ -12,10 +12,16 @@ const facility = Keypair.random().publicKey();
 const reader = Keypair.random().publicKey();
 const verifier = Keypair.random().publicKey();
 
-describe.skipIf(!TEST_DATABASE_URL)("indexer store", async () => {
-  const handle = await freshTestDb(TEST_DATABASE_URL as string);
-  const store = createStore(handle.db);
-  const { db } = handle;
+describe.skipIf(!TEST_DATABASE_URL)("indexer store", () => {
+  let handle: Awaited<ReturnType<typeof freshTestDb>>;
+  let db: Db;
+  let store: ReturnType<typeof createStore>;
+
+  beforeAll(async () => {
+    handle = await freshTestDb(TEST_DATABASE_URL as string);
+    db = handle.db;
+    store = createStore(db);
+  });
 
   beforeEach(async () => {
     await db.delete(schema.chainEvents);

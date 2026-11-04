@@ -9,7 +9,7 @@ export interface NetworkInfo {
    * ScanBridge contracts, copied from scanbridge-contracts
    * deployments/<network>.json. Null where they are deployed per machine.
    */
-  contracts: { registry: string; cases: string } | null;
+  contracts: { registry: string; cases: string; deployedAtLedger: number } | null;
 }
 
 export const NETWORKS: Record<NetworkName, NetworkInfo> = {
@@ -26,6 +26,7 @@ export const NETWORKS: Record<NetworkName, NetworkInfo> = {
     contracts: {
       registry: "CBGYJ4IZRCXSBH37LJGBG5SCCXYIUEZ2DSOG3YYSZNLOZIGSSEB5VXSW",
       cases: "CCGMK2WTKCU5NJB4X4UU6XI2KYLOTNDJCPKIXPDJV6GEQGOJJFBU5DSE",
+      deployedAtLedger: 6_133_400,
     },
   },
 };

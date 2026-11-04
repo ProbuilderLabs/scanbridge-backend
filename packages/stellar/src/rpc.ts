@@ -56,6 +56,15 @@ export function createRpcClient(url: string, fetchImpl: typeof fetch = fetch) {
   return {
     getLatestLedger: () => call<{ sequence: number; protocolVersion: number }>("getLatestLedger"),
 
+    /** Includes the ledger range the RPC still holds events for. */
+    getHealth: () =>
+      call<{
+        status: string;
+        latestLedger: number;
+        oldestLedger: number;
+        ledgerRetentionWindow: number;
+      }>("getHealth"),
+
     getEvents(req: GetEventsRequest): Promise<GetEventsResult> {
       const filters = [{ type: "contract", contractIds: req.contractIds }];
       const limit = req.limit ?? 100;

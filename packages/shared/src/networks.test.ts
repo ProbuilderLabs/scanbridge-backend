@@ -3,7 +3,8 @@ import { NETWORKS, resolveContractIds } from "./networks.ts";
 
 describe("resolveContractIds", () => {
   it("uses the recorded testnet deployment by default", () => {
-    expect(resolveContractIds("testnet")).toEqual(NETWORKS.testnet.contracts);
+    const { registry, cases } = NETWORKS.testnet.contracts ?? {};
+    expect(resolveContractIds("testnet")).toEqual({ registry, cases });
   });
 
   it("lets explicit ids win", () => {
@@ -19,7 +20,7 @@ describe("resolveContractIds", () => {
 
   it("treats empty values from .env as unset", () => {
     expect(resolveContractIds("testnet", { registry: "", cases: "" })).toEqual(
-      NETWORKS.testnet.contracts,
+      resolveContractIds("testnet"),
     );
   });
 
@@ -28,7 +29,8 @@ describe("resolveContractIds", () => {
   });
 
   it("records valid contract addresses", () => {
-    for (const id of Object.values(NETWORKS.testnet.contracts ?? {})) {
+    const { registry, cases } = resolveContractIds("testnet");
+    for (const id of [registry, cases]) {
       expect(id).toMatch(/^C[A-Z2-7]{55}$/);
     }
   });

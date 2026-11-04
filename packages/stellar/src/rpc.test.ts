@@ -34,6 +34,15 @@ describe("rpc client", () => {
     expect(params.pagination).toEqual({ cursor: "abc", limit: 10 });
   });
 
+  it("reads the retained ledger range from getHealth", async () => {
+    const { impl, calls } = fakeFetch({
+      result: { status: "healthy", latestLedger: 90, oldestLedger: 10, ledgerRetentionWindow: 80 },
+    });
+    const rpc = createRpcClient("http://rpc", impl);
+    expect(await rpc.getHealth()).toMatchObject({ oldestLedger: 10, latestLedger: 90 });
+    expect(calls[0]).toMatchObject({ method: "getHealth" });
+  });
+
   it("raises RPC errors with their code", async () => {
     const { impl } = fakeFetch({ error: { code: -32600, message: "bad request" } });
     const rpc = createRpcClient("http://rpc", impl);
