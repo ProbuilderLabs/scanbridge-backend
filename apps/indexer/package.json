@@ -9,9 +9,14 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@scanbridge/db": "workspace:*",
     "@scanbridge/shared": "workspace:*",
     "@scanbridge/stellar": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
   }
 }
