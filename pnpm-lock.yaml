@@ -23,9 +23,15 @@ importers:
 
   apps/agents:
     dependencies:
+      '@scanbridge/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@scanbridge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(postgres@4.2.0)
       pino:
         specifier: ^10.4.0
         version: 10.4.0
