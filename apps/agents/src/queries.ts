@@ -119,3 +119,24 @@ export async function previouslyOffered(db: Db, caseId: bigint): Promise<string[
     );
   return [...new Set(rows.flatMap((r) => (r.input as { readers?: string[] }).readers ?? []))];
 }
+
+/** Whether an agent already logged `decision` for a case, to avoid repeats. */
+export async function hasDecision(
+  db: Db,
+  agent: string,
+  caseId: bigint,
+  decision: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ one: sql`1` })
+    .from(agentActions)
+    .where(
+      and(
+        eq(agentActions.agent, agent),
+        eq(agentActions.caseId, caseId),
+        eq(agentActions.decision, decision),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
