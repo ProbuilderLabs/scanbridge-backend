@@ -1,5 +1,8 @@
+import { CasesErrorCode } from "@scanbridge/shared";
+import { ContractCallError } from "@scanbridge/stellar";
 import { describe, expect, it } from "vitest";
-import { type CaseSnapshot, dueTransitions } from "./keeper.ts";
+import type { AgentActionRecord } from "../queries.ts";
+import { type CaseSnapshot, dueTransitions, type KeeperDeps, runKeeper } from "./keeper.ts";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const before = new Date(now.getTime() - 1_000);
@@ -34,5 +37,89 @@ describe("dueTransitions", () => {
       { id: 8n, status: "Open", deadline: null },
     ];
     expect(dueTransitions(cases, now)).toEqual([]);
+  });
+});
+
+describe("runKeeper", () => {
+  function deps(cases: CaseSnapshot[], call: KeeperDeps["call"]) {
+    const records: AgentActionRecord[] = [];
+    return {
+      records,
+      deps: {
+        findOverdue: async () => cases,
+        call,
+        record: async (r: AgentActionRecord) => {
+          records.push(r);
+        },
+        now: () => now,
+      } satisfies KeeperDeps,
+    };
+  }
+
+  it("calls the deadline function and logs the transaction", async () => {
+    const calls: string[] = [];
+    const { deps: d, records } = deps(
+      [
+        { id: 1n, status: "Open", deadline: before },
+        { id: 2n, status: "Reported", deadline: before },
+      ],
+      async (action, id) => {
+        calls.push(`${action}:${id}`);
+        return { hash: `tx${id}` };
+      },
+    );
+
+    expect(await runKeeper(d)).toEqual({ done: 2, skipped: 0, failed: 0 });
+    expect(calls).toEqual(["expire_open:1", "finalize:2"]);
+    expect(records[1]).toMatchObject({
+      agent: "keeper",
+      caseId: 2n,
+      decision: "finalize",
+      txHash: "tx2",
+      input: { status: "Reported", deadline: before.toISOString() },
+    });
+  });
+
+  it("skips cases another caller already moved", async () => {
+    const { deps: d, records } = deps(
+      [{ id: 3n, status: "Claimed", deadline: before }],
+      async () => {
+        throw new ContractCallError(
+          "expire_claim",
+          "Error(Contract, #8)",
+          CasesErrorCode.WrongStatus,
+        );
+      },
+    );
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+    expect(records[0]).toMatchObject({ decision: "skip" });
+  });
+
+  it("keeps going after a real failure and logs it", async () => {
+    let first = true;
+    const { deps: d, records } = deps(
+      [
+        { id: 4n, status: "Open", deadline: before },
+        { id: 5n, status: "Open", deadline: before },
+      ],
+      async () => {
+        if (first) {
+          first = false;
+          throw new Error("rpc timeout");
+        }
+        return { hash: "ok" };
+      },
+    );
+    expect(await runKeeper(d)).toEqual({ done: 1, skipped: 0, failed: 1 });
+    expect(records.map((r) => r.decision)).toEqual(["error", "expire_open"]);
+    expect(records[0]?.reason).toContain("rpc timeout");
+  });
+
+  it("does nothing when nothing is overdue", async () => {
+    const { deps: d, records } = deps([{ id: 6n, status: "Open", deadline: after }], async () => {
+      throw new Error("should not be called");
+    });
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 0 });
+    expect(records).toEqual([]);
   });
 });

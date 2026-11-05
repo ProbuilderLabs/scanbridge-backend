@@ -1,5 +1,7 @@
-import type { CaseStatus } from "@scanbridge/shared";
+import { type CaseStatus, CasesErrorCode } from "@scanbridge/shared";
+import { ContractCallError } from "@scanbridge/stellar";
 import type { Agent } from "../agent.ts";
+import type { AgentActionRecord } from "../queries.ts";
 
 /** What the keeper knows about a case, from the indexer's projection. */
 export interface CaseSnapshot {
@@ -40,6 +42,69 @@ export function dueTransitions(cases: readonly CaseSnapshot[], now: Date): DueTr
     }
   }
   return due;
+}
+
+export interface KeeperDeps {
+  findOverdue(now: Date): Promise<CaseSnapshot[]>;
+  /** Calls the public contract function and returns the transaction hash. */
+  call(action: KeeperAction, caseId: bigint): Promise<{ hash: string }>;
+  record(action: AgentActionRecord): Promise<void>;
+  now(): Date;
+}
+
+export interface KeeperReport {
+  done: number;
+  skipped: number;
+  failed: number;
+}
+
+const REASON: Record<KeeperAction, string> = {
+  expire_open: "nobody claimed the case before the claim deadline; refund the facility",
+  expire_claim: "the reader missed the report deadline; reopen the case",
+  finalize: "the facility did not answer within the review window; pay the reader",
+};
+
+/**
+ * Codes that mean there is nothing to do: someone else already moved the case
+ * (the indexer will catch up), or the ledger clock is a little behind ours.
+ */
+const HARMLESS = new Set<number>([CasesErrorCode.WrongStatus, CasesErrorCode.DeadlineNotReached]);
+
+/** One keeper pass: every overdue case gets its deadline function called. */
+export async function runKeeper(deps: KeeperDeps): Promise<KeeperReport> {
+  const now = deps.now();
+  const report: KeeperReport = { done: 0, skipped: 0, failed: 0 };
+  const snapshots = await deps.findOverdue(now);
+  const byId = new Map(snapshots.map((c) => [c.id, c]));
+
+  for (const { caseId, action } of dueTransitions(snapshots, now)) {
+    const snapshot = byId.get(caseId);
+    const input = { status: snapshot?.status, deadline: snapshot?.deadline?.toISOString() };
+    try {
+      const { hash } = await deps.call(action, caseId);
+      report.done += 1;
+      await deps.record({
+        agent: "keeper",
+        caseId,
+        input,
+        decision: action,
+        reason: REASON[action],
+        txHash: hash,
+      });
+    } catch (error) {
+      const harmless = error instanceof ContractCallError && HARMLESS.has(error.code ?? -1);
+      if (harmless) report.skipped += 1;
+      else report.failed += 1;
+      await deps.record({
+        agent: "keeper",
+        caseId,
+        input,
+        decision: harmless ? "skip" : "error",
+        reason: harmless ? `already handled onchain (${error.message})` : String(error),
+      });
+    }
+  }
+  return report;
 }
 
 export const keeperAgent: Agent = {

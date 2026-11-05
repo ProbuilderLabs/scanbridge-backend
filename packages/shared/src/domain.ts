@@ -83,3 +83,32 @@ export function isTerminalStatus(status: CaseStatus): boolean {
 
 /** USDC on Stellar uses 7 decimals. */
 export const USDC_DECIMALS = 7;
+
+/** Error codes of the cases contract, as in `CasesError`. */
+export const CasesErrorCode = {
+  Unauthorized: 1,
+  InvalidFee: 2,
+  InvalidPrice: 3,
+  InvalidWindow: 4,
+  NotFacility: 5,
+  InvalidModality: 6,
+  CaseNotFound: 7,
+  WrongStatus: 8,
+  DeadlinePassed: 9,
+  NotEligible: 10,
+  NotOffered: 11,
+  ConflictOfInterest: 12,
+  InvalidOffer: 13,
+  DeadlineNotReached: 14,
+  InvalidShare: 15,
+} as const;
+
+/** Error codes of the registry contract, as in `RegistryError`. */
+export const RegistryErrorCode = {
+  Unauthorized: 1,
+  AlreadyRegistered: 2,
+  NotRegistered: 3,
+  InvalidModalities: 4,
+  InvalidJurisdictions: 5,
+  LicenseExpired: 6,
+} as const;

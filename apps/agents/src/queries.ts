@@ -13,3 +13,17 @@ export async function findOverdueCases(db: Db, now: Date, limit = 50): Promise<C
     .orderBy(asc(cases.deadline))
     .limit(limit);
 }
+
+export interface AgentActionRecord {
+  agent: string;
+  caseId: bigint | null;
+  input: unknown;
+  decision: string;
+  reason: string;
+  txHash?: string | null;
+}
+
+/** Appends to the audit trail every agent decision goes into. */
+export async function recordAgentAction(db: Db, action: AgentActionRecord): Promise<void> {
+  await db.insert(schema.agentActions).values({ ...action, txHash: action.txHash ?? null });
+}
