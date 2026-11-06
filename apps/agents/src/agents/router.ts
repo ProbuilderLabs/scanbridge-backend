@@ -1,7 +1,16 @@
 import { CasesErrorCode } from "@scanbridge/shared";
 import { ContractCallError } from "@scanbridge/stellar";
 import type { Agent } from "../agent.ts";
-import type { AgentActionRecord, CaseToRoute } from "../queries.ts";
+import {
+  type AgentActionRecord,
+  type CaseToRoute,
+  findCandidates,
+  findCasesToRoute,
+  hasDecision,
+  previouslyOffered,
+  recordAgentAction,
+} from "../queries.ts";
+import { every } from "../schedule.ts";
 import { type Candidate, OFFER_SIZE, offerUntil, type Ranked, rank } from "./ranking.ts";
 
 export interface RouterDeps {
@@ -102,11 +111,33 @@ export async function runRouter(deps: RouterDeps): Promise<RouterReport> {
   return report;
 }
 
-export const routerAgent: Agent = {
-  name: "router",
-  trigger: "case opened or claim expired: rank eligible specialists and send offers",
-  async start({ logger }) {
-    logger.info("router registered; implementation arrives in milestone 2");
-  },
-  async stop() {},
-};
+export function createRouterAgent(intervalMs: number): Agent {
+  let loop: ReturnType<typeof every> | undefined;
+  return {
+    name: "router",
+    trigger: "on a timer: shortlist the best eligible readers for open cases",
+    async start({ logger, db, cases, registry, agentAddress }) {
+      loop = every(
+        intervalMs,
+        async () => {
+          const report = await runRouter({
+            findCases: (now) => findCasesToRoute(db, now),
+            previouslyOffered: (caseId) => previouslyOffered(db, caseId),
+            findCandidates: (c, now, exclude) => findCandidates(db, c, now, exclude),
+            isEligible: (reader, modality, jurisdiction) =>
+              registry.isEligible(reader, modality, jurisdiction),
+            offer: (caseId, readers, until) => cases.offer(agentAddress, caseId, readers, until),
+            hasDecision: (caseId, decision) => hasDecision(db, "router", caseId, decision),
+            record: (action) => recordAgentAction(db, action),
+            now: () => new Date(),
+          });
+          if (report.offered + report.failed > 0) logger.info(report, "router pass");
+        },
+        (error) => logger.error({ err: error }, "router pass failed"),
+      );
+    },
+    async stop() {
+      await loop?.stop();
+    },
+  };
+}
