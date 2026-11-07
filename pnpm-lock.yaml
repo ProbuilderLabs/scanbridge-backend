@@ -104,6 +104,8 @@ importers:
         specifier: ^17.5.0
         version: 17.5.0
 
+  packages/crypto: {}
+
   packages/db:
     dependencies:
       drizzle-orm:
