@@ -50,6 +50,9 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.23)
+      '@scanbridge/crypto':
+        specifier: workspace:*
+        version: link:../../packages/crypto
       '@scanbridge/db':
         specifier: workspace:*
         version: link:../../packages/db

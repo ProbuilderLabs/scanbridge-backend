@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@scanbridge/crypto": "workspace:*",
     "@scanbridge/db": "workspace:*",
     "@scanbridge/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
