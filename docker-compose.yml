@@ -13,14 +13,13 @@ services:
       interval: 5s
       retries: 10
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address :9001
-    environment:
-      MINIO_ROOT_USER: scanbridge
-      MINIO_ROOT_PASSWORD: scanbridge-dev-only
-    ports: ["9000:9000", "9001:9001"]
-    volumes: [miniodata:/data]
+  # S3 compatible object store for encrypted studies. Open access, local only.
+  # (MinIO no longer publishes free images, so we use SeaweedFS.)
+  s3:
+    image: chrislusf/seaweedfs:latest
+    command: server -s3 -dir=/data
+    ports: ["${S3_PORT:-8333}:8333"]
+    volumes: [s3data:/data]
 
   stellar:
     image: stellar/quickstart:latest
@@ -29,4 +28,4 @@ services:
 
 volumes:
   pgdata:
-  miniodata:
+  s3data:

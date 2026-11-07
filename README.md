@@ -35,7 +35,7 @@ Docker for local services.
 ```bash
 pnpm install
 cp .env.example .env
-pnpm services:up      # Postgres, MinIO, local Stellar network
+pnpm services:up      # Postgres, S3 (SeaweedFS), local Stellar network
 pnpm dev              # api, agents and indexer in watch mode
 ```
 
