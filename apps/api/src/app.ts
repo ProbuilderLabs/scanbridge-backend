@@ -1,6 +1,8 @@
+import type { Db } from "@scanbridge/db";
 import { MODALITIES, URGENCIES } from "@scanbridge/shared";
 import { Hono } from "hono";
 import type { Logger } from "pino";
+import { chainRoutes } from "./routes/chain.ts";
 
 /** A readiness check returns true when the dependency is usable. */
 export type ReadinessCheck = () => Promise<boolean>;
@@ -10,6 +12,8 @@ export interface AppDeps {
   logger: Logger;
   checks: Record<string, ReadinessCheck>;
   checkTimeoutMs?: number;
+  /** Projections database. Without it only health and catalog are served. */
+  db?: Db;
 }
 
 async function runCheck(check: ReadinessCheck, timeoutMs: number): Promise<boolean> {
@@ -24,7 +28,7 @@ async function runCheck(check: ReadinessCheck, timeoutMs: number): Promise<boole
   }
 }
 
-export function createApp({ version, logger, checks, checkTimeoutMs = 2_000 }: AppDeps) {
+export function createApp({ version, logger, checks, checkTimeoutMs = 2_000, db }: AppDeps) {
   const app = new Hono();
 
   app.get("/healthz", (c) => c.json({ status: "ok", version }));
@@ -41,6 +45,8 @@ export function createApp({ version, logger, checks, checkTimeoutMs = 2_000 }: A
   });
 
   app.get("/v1/catalog", (c) => c.json({ modalities: MODALITIES, urgencies: URGENCIES }));
+
+  if (db) app.route("/v1", chainRoutes(db));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 

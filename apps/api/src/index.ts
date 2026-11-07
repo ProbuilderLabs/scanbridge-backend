@@ -1,4 +1,6 @@
 import { serve } from "@hono/node-server";
+import { createDb } from "@scanbridge/db";
+import { sql } from "drizzle-orm";
 import { pino } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
@@ -18,7 +20,19 @@ async function rpcHealthy(): Promise<boolean> {
   return body.result?.status === "healthy";
 }
 
-const app = createApp({ version: pkg.version, logger, checks: { stellarRpc: rpcHealthy } });
+const { db, close } = createDb(env.DATABASE_URL);
+
+async function dbHealthy(): Promise<boolean> {
+  await db.execute(sql`select 1`);
+  return true;
+}
+
+const app = createApp({
+  version: pkg.version,
+  logger,
+  db,
+  checks: { stellarRpc: rpcHealthy, database: dbHealthy },
+});
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT }, ({ port }) => {
   logger.info({ port, network: env.STELLAR_NETWORK }, "api listening");
@@ -27,6 +41,8 @@ const server = serve({ fetch: app.fetch, port: env.API_PORT }, ({ port }) => {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     logger.info({ signal }, "shutting down");
-    server.close(() => process.exit(0));
+    server.close(() => {
+      close().finally(() => process.exit(0));
+    });
   });
 }
