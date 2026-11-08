@@ -1,10 +1,13 @@
 import { serve } from "@hono/node-server";
+import { parseMasterKey } from "@scanbridge/crypto";
 import { createDb } from "@scanbridge/db";
+import { type BlobStore, createFsStore, createS3Store } from "@scanbridge/storage";
 import { sql } from "drizzle-orm";
 import { pino } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
 import { loadApiEnv } from "./config.ts";
+import { createIntake } from "./intake/service.ts";
 
 const env = loadApiEnv();
 const logger = pino({ level: env.LOG_LEVEL });
@@ -27,10 +30,27 @@ async function dbHealthy(): Promise<boolean> {
   return true;
 }
 
+let store: BlobStore;
+if (env.S3_ENDPOINT) {
+  const s3 = createS3Store({
+    endpoint: env.S3_ENDPOINT,
+    bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID,
+    secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  });
+  await s3.ensureBucket();
+  store = s3;
+} else {
+  store = createFsStore(env.STORAGE_DIR);
+  logger.warn({ dir: env.STORAGE_DIR }, "S3_ENDPOINT not set; storing studies on local disk");
+}
+const intake = createIntake({ db, store, masterKey: parseMasterKey(env.MASTER_KEY) });
+
 const app = createApp({
   version: pkg.version,
   logger,
   db,
+  intake,
   checks: { stellarRpc: rpcHealthy, database: dbHealthy },
 });
 

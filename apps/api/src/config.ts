@@ -4,6 +4,14 @@ import { z } from "zod";
 export const apiEnvSchema = baseEnvSchema.extend({
   API_PORT: z.coerce.number().int().positive().default(8787),
   DATABASE_URL: z.url(),
+  /** 32 bytes, base64. Wraps the per study data keys. */
+  MASTER_KEY: z.string().min(1),
+  /** S3 compatible store; without S3_ENDPOINT studies go to STORAGE_DIR. */
+  S3_ENDPOINT: z.url().optional(),
+  S3_BUCKET: z.string().default("scanbridge-studies"),
+  S3_ACCESS_KEY_ID: z.string().default(""),
+  S3_SECRET_ACCESS_KEY: z.string().default(""),
+  STORAGE_DIR: z.string().default(".data/blobs"),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
