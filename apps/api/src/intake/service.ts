@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { generateDataKey, open, seal, unwrapDataKey, wrapDataKey } from "@scanbridge/crypto";
 import { type Db, schema } from "@scanbridge/db";
+import type { OnchainCase } from "@scanbridge/stellar";
 import type { BlobStore } from "@scanbridge/storage";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { buildManifest, IntakeError, type Manifest } from "./manifest.ts";
 
 const { facilities, studies } = schema;
@@ -11,6 +12,20 @@ export interface IntakeDeps {
   db: Db;
   store: BlobStore;
   masterKey: Uint8Array;
+  /** Reads cases from the contract, the source of truth for linking. */
+  cases: { getCase(caseId: bigint): Promise<OnchainCase | null> };
+}
+
+export type LinkFailure = "study_not_found" | "case_not_found" | "mismatch" | "conflict";
+
+export class LinkError extends Error {
+  override name = "LinkError";
+  readonly reason: LinkFailure;
+
+  constructor(reason: LinkFailure, message: string) {
+    super(message);
+    this.reason = reason;
+  }
 }
 
 export interface StoredStudy {
@@ -22,7 +37,7 @@ export interface StoredStudy {
 const fileKey = (studyId: string, index: number) => `studies/${studyId}/${index}`;
 const fileContext = (studyId: string, index: number) => `study:${studyId}:${index}`;
 
-export function createIntake({ db, store, masterKey }: IntakeDeps) {
+export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
   return {
     /**
      * Checks, seals and stores a study for an active facility. The returned
@@ -60,6 +75,44 @@ export function createIntake({ db, store, masterKey }: IntakeDeps) {
         manifest,
       });
       return { studyId, studyHash, manifest, duplicate: false };
+    },
+
+    /**
+     * Attaches a study to the case the facility opened for it. The case_opened
+     * event carries no study hash, so the contract is asked directly, and the
+     * link only stands if the facility and hash both match.
+     */
+    async link(studyId: string, caseId: bigint) {
+      const [study] = await db
+        .select({
+          facility: studies.facilityAddress,
+          studyHash: studies.studyHash,
+          caseId: studies.caseId,
+        })
+        .from(studies)
+        .where(eq(studies.id, studyId));
+      if (!study) throw new LinkError("study_not_found", "no such study");
+      if (study.caseId === caseId) return { studyId, caseId, linked: false };
+      if (study.caseId !== null) {
+        throw new LinkError("conflict", `study is already linked to case ${study.caseId}`);
+      }
+
+      const onchain = await cases.getCase(caseId);
+      if (!onchain) throw new LinkError("case_not_found", "no such case onchain");
+      if (onchain.facility !== study.facility || onchain.studyHash !== study.studyHash) {
+        throw new LinkError("mismatch", "the case was opened for a different study");
+      }
+
+      const taken = await db
+        .select({ id: studies.id })
+        .from(studies)
+        .where(eq(studies.caseId, caseId));
+      if (taken.length > 0) throw new LinkError("conflict", "case is linked to another study");
+      await db
+        .update(studies)
+        .set({ caseId })
+        .where(and(eq(studies.id, studyId), isNull(studies.caseId)));
+      return { studyId, caseId, linked: true };
     },
 
     /** Decrypts one file of a study, for the reader's viewer. */

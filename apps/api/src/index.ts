@@ -1,6 +1,8 @@
 import { serve } from "@hono/node-server";
 import { parseMasterKey } from "@scanbridge/crypto";
 import { createDb } from "@scanbridge/db";
+import { NETWORKS, resolveContractIds } from "@scanbridge/shared";
+import { caseViews, createReader } from "@scanbridge/stellar";
 import { type BlobStore, createFsStore, createS3Store } from "@scanbridge/storage";
 import { sql } from "drizzle-orm";
 import { pino } from "pino";
@@ -44,7 +46,21 @@ if (env.S3_ENDPOINT) {
   store = createFsStore(env.STORAGE_DIR);
   logger.warn({ dir: env.STORAGE_DIR }, "S3_ENDPOINT not set; storing studies on local disk");
 }
-const intake = createIntake({ db, store, masterKey: parseMasterKey(env.MASTER_KEY) });
+const contracts = resolveContractIds(env.STELLAR_NETWORK, {
+  registry: env.REGISTRY_CONTRACT_ID,
+  cases: env.CASES_CONTRACT_ID,
+});
+const reader = createReader({
+  rpcUrl: env.STELLAR_RPC_URL,
+  networkPassphrase: NETWORKS[env.STELLAR_NETWORK].passphrase,
+  allowHttp: env.STELLAR_RPC_URL.startsWith("http://"),
+});
+const intake = createIntake({
+  db,
+  store,
+  masterKey: parseMasterKey(env.MASTER_KEY),
+  cases: caseViews(reader, contracts.cases),
+});
 
 const app = createApp({
   version: pkg.version,

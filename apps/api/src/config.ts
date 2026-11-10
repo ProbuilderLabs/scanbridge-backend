@@ -12,6 +12,8 @@ export const apiEnvSchema = baseEnvSchema.extend({
   S3_ACCESS_KEY_ID: z.string().default(""),
   S3_SECRET_ACCESS_KEY: z.string().default(""),
   STORAGE_DIR: z.string().default(".data/blobs"),
+  REGISTRY_CONTRACT_ID: z.string().optional(),
+  CASES_CONTRACT_ID: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
