@@ -3,7 +3,7 @@
  * and types follow docs/CONTRACTS.md in scanbridge-contracts.
  */
 import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import type { InvokeResult, Invoker } from "./invoker.ts";
+import type { InvokeResult, Invoker, Reader } from "./invoker.ts";
 
 const addr = (a: string) => nativeToScVal(a, { type: "address" });
 const u64 = (n: bigint) => nativeToScVal(n, { type: "u64" });
@@ -40,6 +40,38 @@ export function registryClient(invoker: Calls, contractId: string) {
         sym(jurisdiction),
       ]);
       return result === true;
+    },
+  };
+}
+
+/** The parts of an onchain case the API checks, from `get_case`. */
+export interface OnchainCase {
+  facility: string;
+  modality: number;
+  /** Hex, matching `studies.study_hash`. */
+  studyHash: string;
+  status: string;
+  price: bigint;
+}
+
+/** Views on the cases contract that need no key. */
+export function caseViews(reader: Pick<Reader, "read">, contractId: string) {
+  return {
+    async getCase(caseId: bigint): Promise<OnchainCase | null> {
+      const raw = (await reader.read(contractId, "get_case", [u64(caseId)])) as Record<
+        string,
+        unknown
+      > | null;
+      if (!raw) return null;
+      // Unit enum variants come back as a one element array, e.g. ["Open"].
+      const status = Array.isArray(raw.status) ? String(raw.status[0]) : String(raw.status);
+      return {
+        facility: String(raw.facility),
+        modality: Number(raw.modality),
+        studyHash: Buffer.from(raw.study_hash as Uint8Array).toString("hex"),
+        status,
+        price: BigInt(raw.price as bigint),
+      };
     },
   };
 }

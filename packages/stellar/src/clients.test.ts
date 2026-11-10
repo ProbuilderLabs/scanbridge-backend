@@ -1,6 +1,6 @@
 import { Keypair, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import { casesClient, registryClient } from "./clients.ts";
+import { casesClient, caseViews, registryClient } from "./clients.ts";
 
 function recorder(readResult: unknown = true) {
   const calls: { kind: string; contractId: string; method: string; args: xdr.ScVal[] }[] = [];
@@ -66,5 +66,32 @@ describe("registryClient", () => {
     const { invoker } = recorder(null);
     const reader = Keypair.random().publicKey();
     expect(await registryClient(invoker, "CREG").isEligible(reader, 1, "NG")).toBe(false);
+  });
+});
+
+describe("caseViews", () => {
+  it("maps get_case into plain fields", async () => {
+    const facility = Keypair.random().publicKey();
+    const { calls, invoker } = recorder({
+      facility,
+      modality: 1,
+      study_hash: Buffer.alloc(32, 0xab),
+      status: ["Open"],
+      price: 50_000_000n,
+    });
+    expect(await caseViews(invoker, "CCASES").getCase(4n)).toEqual({
+      facility,
+      modality: 1,
+      studyHash: "ab".repeat(32),
+      status: "Open",
+      price: 50_000_000n,
+    });
+    expect(calls[0]).toMatchObject({ kind: "read", method: "get_case" });
+    expect(calls[0]?.args[0]?.type).toBe("scvU64");
+  });
+
+  it("returns null for a missing case", async () => {
+    const { invoker } = recorder(null);
+    expect(await caseViews(invoker, "CCASES").getCase(99n)).toBeNull();
   });
 });
