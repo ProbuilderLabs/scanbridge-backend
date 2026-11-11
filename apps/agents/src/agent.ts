@@ -12,7 +12,7 @@ export interface AgentContext {
 }
 
 export interface Agent {
-  name: "intake" | "router" | "keeper" | "qa";
+  name: "router" | "keeper" | "qa";
   /** What wakes the agent up, in plain words. */
   trigger: string;
   start(ctx: AgentContext): Promise<void>;
