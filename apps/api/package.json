@@ -15,12 +15,10 @@
     "@scanbridge/shared": "workspace:*",
     "@scanbridge/stellar": "workspace:*",
     "@scanbridge/storage": "workspace:*",
+    "@stellar/stellar-sdk": "^17.5.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@stellar/stellar-sdk": "^17.5.0"
   }
 }
