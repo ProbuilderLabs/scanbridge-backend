@@ -86,7 +86,7 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
      * event carries no study hash, so the contract is asked directly, and the
      * link only stands if the facility and hash both match.
      */
-    async link(studyId: string, caseId: bigint) {
+    async link(facility: string, studyId: string, caseId: bigint) {
       const [study] = await db
         .select({
           facility: studies.facilityAddress,
@@ -95,7 +95,10 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
         })
         .from(studies)
         .where(eq(studies.id, studyId));
-      if (!study) throw new LinkError("study_not_found", "no such study");
+      // Another facility's study is reported as missing, not forbidden.
+      if (!study || study.facility !== facility) {
+        throw new LinkError("study_not_found", "no such study");
+      }
       if (study.caseId === caseId) return { studyId, caseId, linked: false };
       if (study.caseId !== null) {
         throw new LinkError("conflict", `study is already linked to case ${study.caseId}`);

@@ -104,15 +104,20 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
         () => "ok",
         (e: unknown) => (e instanceof LinkError ? e.reason : String(e)),
       );
-    expect(await reason(intake.link(studyId, 11n))).toBe("mismatch");
-    expect(await reason(intake.link(studyId, 12n))).toBe("mismatch");
-    expect(await reason(intake.link(studyId, 99n))).toBe("case_not_found");
-    expect(await reason(intake.link(crypto.randomUUID(), 10n))).toBe("study_not_found");
+    expect(await reason(intake.link(SECOND, studyId, 10n))).toBe("study_not_found");
+    expect(await reason(intake.link(FACILITY, studyId, 11n))).toBe("mismatch");
+    expect(await reason(intake.link(FACILITY, studyId, 12n))).toBe("mismatch");
+    expect(await reason(intake.link(FACILITY, studyId, 99n))).toBe("case_not_found");
+    expect(await reason(intake.link(FACILITY, crypto.randomUUID(), 10n))).toBe("study_not_found");
 
-    expect(await intake.link(studyId, 10n)).toEqual({ studyId, caseId: 10n, linked: true });
-    expect(await intake.link(studyId, 10n)).toMatchObject({ linked: false });
-    expect(await reason(intake.link(studyId, 11n))).toBe("conflict");
-    expect(await reason(intake.link(other.studyId, 10n))).toBe("mismatch");
+    expect(await intake.link(FACILITY, studyId, 10n)).toEqual({
+      studyId,
+      caseId: 10n,
+      linked: true,
+    });
+    expect(await intake.link(FACILITY, studyId, 10n)).toMatchObject({ linked: false });
+    expect(await reason(intake.link(FACILITY, studyId, 11n))).toBe("conflict");
+    expect(await reason(intake.link(FACILITY, other.studyId, 10n))).toBe("mismatch");
 
     const [row] = await db
       .select({ caseId: schema.studies.caseId })

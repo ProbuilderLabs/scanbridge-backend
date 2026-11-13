@@ -62,7 +62,7 @@ export function createApp({
 
   if (auth) app.route("/v1", authRoutes(auth, db));
   if (db) app.route("/v1", chainRoutes(db));
-  if (intake) app.route("/v1", studyRoutes(intake));
+  if (intake && auth) app.route("/v1", studyRoutes(intake, auth.sessions));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 
