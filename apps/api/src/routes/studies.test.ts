@@ -36,6 +36,7 @@ function fakeIntake(seen: { facility: string; modality: number; files: number }[
       if (caseId === 8n) throw new LinkError("conflict", "case is linked to another study");
       return { studyId, caseId, linked: true };
     },
+    viewable: async () => null,
     readFile: async () => null,
   };
 }
