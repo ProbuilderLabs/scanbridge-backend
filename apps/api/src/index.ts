@@ -4,10 +4,13 @@ import { createDb } from "@scanbridge/db";
 import { NETWORKS, resolveContractIds } from "@scanbridge/shared";
 import { caseViews, createReader } from "@scanbridge/stellar";
 import { type BlobStore, createFsStore, createS3Store } from "@scanbridge/storage";
+import { Keypair } from "@stellar/stellar-sdk";
 import { sql } from "drizzle-orm";
 import { pino } from "pino";
 import pkg from "../package.json" with { type: "json" };
 import { createApp } from "./app.ts";
+import { createSessions } from "./auth/session.ts";
+import { createWebAuth } from "./auth/web-auth.ts";
 import { loadApiEnv } from "./config.ts";
 import { createIntake } from "./intake/service.ts";
 
@@ -50,9 +53,10 @@ const contracts = resolveContractIds(env.STELLAR_NETWORK, {
   registry: env.REGISTRY_CONTRACT_ID,
   cases: env.CASES_CONTRACT_ID,
 });
+const networkPassphrase = NETWORKS[env.STELLAR_NETWORK].passphrase;
 const reader = createReader({
   rpcUrl: env.STELLAR_RPC_URL,
-  networkPassphrase: NETWORKS[env.STELLAR_NETWORK].passphrase,
+  networkPassphrase,
   allowHttp: env.STELLAR_RPC_URL.startsWith("http://"),
 });
 const intake = createIntake({
@@ -62,11 +66,27 @@ const intake = createIntake({
   cases: caseViews(reader, contracts.cases),
 });
 
+const auth = {
+  networkPassphrase,
+  webAuth: createWebAuth({
+    signer: Keypair.fromSecret(env.AUTH_SIGNING_SECRET),
+    networkPassphrase,
+    homeDomain: env.AUTH_HOME_DOMAIN,
+    webAuthDomain: env.AUTH_WEB_DOMAIN,
+  }),
+  sessions: createSessions({
+    secret: env.SESSION_SECRET,
+    issuer: env.AUTH_WEB_DOMAIN,
+    ttlSeconds: env.SESSION_TTL_SECONDS,
+  }),
+};
+
 const app = createApp({
   version: pkg.version,
   logger,
   db,
   intake,
+  auth,
   checks: { stellarRpc: rpcHealthy, database: dbHealthy },
 });
 

@@ -3,6 +3,7 @@ import { MODALITIES, URGENCIES } from "@scanbridge/shared";
 import { Hono } from "hono";
 import type { Logger } from "pino";
 import type { Intake } from "./intake/service.ts";
+import { type AuthDeps, authRoutes } from "./routes/auth.ts";
 import { chainRoutes } from "./routes/chain.ts";
 import { studyRoutes } from "./routes/studies.ts";
 
@@ -17,6 +18,8 @@ export interface AppDeps {
   /** Projections database. Without it only health and catalog are served. */
   db?: Db;
   intake?: Intake;
+  /** Wallet sign in. Without it no route that needs an account is served. */
+  auth?: AuthDeps;
 }
 
 async function runCheck(check: ReadinessCheck, timeoutMs: number): Promise<boolean> {
@@ -38,6 +41,7 @@ export function createApp({
   checkTimeoutMs = 2_000,
   db,
   intake,
+  auth,
 }: AppDeps) {
   const app = new Hono();
 
@@ -56,6 +60,7 @@ export function createApp({
 
   app.get("/v1/catalog", (c) => c.json({ modalities: MODALITIES, urgencies: URGENCIES }));
 
+  if (auth) app.route("/v1", authRoutes(auth, db));
   if (db) app.route("/v1", chainRoutes(db));
   if (intake) app.route("/v1", studyRoutes(intake));
 
