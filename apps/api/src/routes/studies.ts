@@ -3,14 +3,15 @@
  * text before sending (plan section 7.3); this route checks what arrives,
  * seals it and returns the hash the facility puts onchain.
  *
- * Every route needs a signed in facility; the facility is the session's
- * account, never a field the client sends.
+ * Every route needs sign in. Uploads and linking take the facility from the
+ * session, never from a field the client sends. Reading a study back is for
+ * the owning facility and the reader holding its case.
  */
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { type AuthEnv, requireAccount, type Sessions } from "../auth/session.ts";
-import { IntakeError, LIMITS } from "../intake/manifest.ts";
+import { type FileKind, IntakeError, LIMITS } from "../intake/manifest.ts";
 import { type Intake, LinkError, type LinkFailure } from "../intake/service.ts";
 
 const form = z.object({
@@ -28,6 +29,13 @@ const LINK_STATUS: Record<LinkFailure, 404 | 409 | 422> = {
   case_not_found: 404,
   conflict: 409,
   mismatch: 422,
+};
+
+const MIME: Record<FileKind, string> = {
+  dicom: "application/dicom",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  pdf: "application/pdf",
 };
 
 /** Whole request cap; per file limits are checked by the manifest. */
@@ -81,6 +89,38 @@ export function studyRoutes(intake: Intake, sessions: Sessions) {
       }
     },
   );
+
+  app.get("/studies/:id", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "invalid_request" }, 400);
+    const study = await intake.viewable(c.get("account"), id.data);
+    if (!study) return c.json({ error: "not_found" }, 404);
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      studyId: study.studyId,
+      role: study.role,
+      caseId: study.caseId?.toString() ?? null,
+      studyHash: study.studyHash,
+      manifest: study.manifest,
+    });
+  });
+
+  app.get("/studies/:id/files/:index", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    const index = z.coerce.number().int().min(0).safeParse(c.req.param("index"));
+    if (!id.success || !index.success) return c.json({ error: "invalid_request" }, 400);
+    const study = await intake.viewable(c.get("account"), id.data);
+    const entry = study?.manifest.files.find((f) => f.index === index.data);
+    if (!study || !entry) return c.json({ error: "not_found" }, 404);
+    const bytes = await intake.readFile(study.studyId, entry.index);
+    if (!bytes) return c.json({ error: "not_found" }, 404);
+    return c.body(new Uint8Array(bytes), 200, {
+      "Content-Type": MIME[entry.kind],
+      "Content-Disposition": "inline",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
 
   /** Called by the facility's app once `open_case` has landed. */
   app.post("/studies/:id/case", async (c) => {
