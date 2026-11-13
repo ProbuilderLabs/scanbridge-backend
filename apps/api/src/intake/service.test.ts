@@ -14,6 +14,7 @@ import { createIntake, type Intake, LinkError } from "./service.ts";
 
 const FACILITY = "GACTIVEFACILITY";
 const PENDING = "GPENDINGFACILITY";
+const SECOND = "GSECONDFACILITY";
 const jpeg = (fill: number) => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...Array(64).fill(fill)]);
 
 describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
@@ -36,6 +37,7 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
     await db.insert(schema.facilities).values([
       { accountAddress: FACILITY, country: "NG", status: "Active", registeredAt: new Date() },
       { accountAddress: PENDING, country: "NG", status: "Pending", registeredAt: new Date() },
+      { accountAddress: SECOND, country: "GH", status: "Active", registeredAt: new Date() },
     ]);
   });
   afterAll(async () => {
@@ -75,6 +77,13 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
     const first = await intake.ingest(FACILITY, Modality.ECG, [jpeg(3)]);
     const again = await intake.ingest(FACILITY, Modality.ECG, [jpeg(3)]);
     expect(again).toMatchObject({ studyId: first.studyId, duplicate: true });
+  });
+
+  it("does not reveal another facility's study", async () => {
+    await intake.ingest(FACILITY, Modality.ECG, [jpeg(30)]);
+    await expect(intake.ingest(SECOND, Modality.ECG, [jpeg(30)])).rejects.toThrow(
+      /another facility/,
+    );
   });
 
   it("only accepts uploads from verified facilities", async () => {
