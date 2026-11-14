@@ -65,6 +65,13 @@ those events.
 Every decision the agents take is in `agent_actions`, with the input it saw,
 the reason and the transaction hash.
 
+## Sign in keys
+
+- `AUTH_SIGNING_SECRET` signs challenges. Changing it only invalidates
+  challenges in flight, which last five minutes.
+- `SESSION_SECRET` signs session tokens. Changing it signs everybody out; do
+  it at once if it may have leaked.
+
 ## Master key
 
 `MASTER_KEY` wraps every study's data key. Losing it makes every stored study
