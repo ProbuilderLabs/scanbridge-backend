@@ -58,3 +58,37 @@ describe("api", () => {
     expect(await res.json()).toEqual({ error: "not_found" });
   });
 });
+
+describe("cors", () => {
+  const make = (corsOrigins: string[] = []) =>
+    createApp({ version: "x", logger, checks: {}, corsOrigins });
+
+  it("allows only the configured origins", async () => {
+    const app = make(["https://app.scanbridge.test"]);
+    const ok = await app.request("/v1/catalog", {
+      headers: { origin: "https://app.scanbridge.test" },
+    });
+    expect(ok.headers.get("access-control-allow-origin")).toBe("https://app.scanbridge.test");
+    const other = await app.request("/v1/catalog", { headers: { origin: "https://evil.test" } });
+    expect(other.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("answers preflight with the auth header allowed", async () => {
+    const res = await make(["https://app.scanbridge.test"]).request("/v1/studies", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://app.scanbridge.test",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization",
+      },
+    });
+    expect(res.headers.get("access-control-allow-headers")?.toLowerCase()).toContain(
+      "authorization",
+    );
+  });
+
+  it("sends no cors headers when none are configured", async () => {
+    const res = await make().request("/v1/catalog", { headers: { origin: "https://x.test" } });
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
