@@ -18,8 +18,16 @@ const caseId = z
   .regex(/^\d{1,19}$/, "not a case id")
   .transform((s) => BigInt(s));
 
+/** Statuses whose price is still locked in the escrow. */
+const HELD = ["Open", "Claimed", "Reported", "Disputed"] as const;
+
 const listQuery = z.object({
-  status: z.enum(CASE_STATUSES).optional(),
+  /** One status or several, comma separated: `Paid,Refunded,Split`. */
+  status: z
+    .string()
+    .transform((s) => s.split(","))
+    .pipe(z.array(z.enum(CASE_STATUSES)).min(1))
+    .optional(),
   facility: address.optional(),
   reader: address.optional(),
   /** Return cases with a smaller id than this, for paging back. */
@@ -39,7 +47,7 @@ export function chainRoutes(db: Db) {
     if (!parsed.success) return c.json(invalid(parsed.error), 400);
     const q = parsed.data;
     const filters: (SQL | undefined)[] = [
-      q.status ? eq(cases.status, q.status) : undefined,
+      q.status ? inArray(cases.status, q.status) : undefined,
       q.facility ? eq(cases.facilityAddress, q.facility) : undefined,
       q.reader ? eq(cases.readerAddress, q.reader) : undefined,
       q.before ? lt(cases.id, q.before) : undefined,
@@ -110,6 +118,28 @@ export function chainRoutes(db: Db) {
     const [row] = await db.select().from(facilities).where(eq(facilities.accountAddress, a.data));
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json({ facility: toJson(row) });
+  });
+
+  /** Case counts per status and the amount still in escrow, for the facility's dashboard. */
+  app.get("/facilities/:address/summary", async (c) => {
+    const a = address.safeParse(c.req.param("address"));
+    if (!a.success) return c.json(invalid(a.error), 400);
+    const rows = await db
+      .select({
+        status: cases.status,
+        count: sql<number>`count(*)::int`,
+        total: sql<string>`sum(${cases.price})::text`,
+      })
+      .from(cases)
+      .where(eq(cases.facilityAddress, a.data))
+      .groupBy(cases.status);
+    const counts = Object.fromEntries(CASE_STATUSES.map((s) => [s, 0]));
+    let held = 0n;
+    for (const row of rows) {
+      counts[row.status] = row.count;
+      if ((HELD as readonly string[]).includes(row.status)) held += BigInt(row.total);
+    }
+    return c.json({ counts, held: held.toString() });
   });
 
   /** Public network figures for the landing page. */
