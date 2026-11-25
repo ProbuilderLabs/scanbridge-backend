@@ -78,6 +78,8 @@ describe("caseViews", () => {
       study_hash: Buffer.alloc(32, 0xab),
       status: ["Open"],
       price: 50_000_000n,
+      claim_window: 3600n,
+      report_window: 7200n,
     });
     expect(await caseViews(invoker, "CCASES").getCase(4n)).toEqual({
       facility,
@@ -85,6 +87,8 @@ describe("caseViews", () => {
       studyHash: "ab".repeat(32),
       status: "Open",
       price: 50_000_000n,
+      claimWindow: 3600,
+      reportWindow: 7200,
     });
     expect(calls[0]).toMatchObject({ kind: "read", method: "get_case" });
     expect(calls[0]?.args[0]?.type).toBe("scvU64");

@@ -103,6 +103,8 @@ describe.skipIf(!TEST_DATABASE_URL)("upload to reading flow", () => {
       studyHash,
       status: "Open",
       price: 10_000_000n,
+      claimWindow: 3600,
+      reportWindow: 3600,
     });
     const link = await asFacility(`/v1/studies/${studyId}/case`, {
       method: "POST",
