@@ -126,6 +126,8 @@ export const studies = pgTable(
     /** Per study data key, wrapped by the master key. */
     dataKeyWrapped: text("data_key_wrapped").notNull(),
     manifest: jsonb("manifest").notNull(),
+    /** Region and clinical question for the reader, sealed with the study's data key. */
+    briefSealed: text("brief_sealed"),
     deletedAt: tz("deleted_at"),
     createdAt: createdAt(),
   },

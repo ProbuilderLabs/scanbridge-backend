@@ -20,7 +20,8 @@ flowchart LR
 
 1. The facility signs in with its wallet (SEP-10), then its browser
    deidentifies the study and posts it to `POST /v1/studies`. The API checks file types and limits, seals every file
-   with a fresh data key and returns the study hash.
+   with a fresh data key and returns the study hash. The region and clinical question for the reader are sealed with
+   the same key; they are not part of the hash.
 2. The facility's own wallet calls `open_case` with that hash, which moves the
    price into escrow. The backend never holds facility funds or keys.
 3. The facility app calls `POST /v1/studies/:id/case`. The API reads the case

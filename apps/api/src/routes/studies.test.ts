@@ -19,10 +19,17 @@ const authed = (init: RequestInit = {}) => ({
 
 const jpeg = () => new Blob([Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2])]);
 
-function fakeIntake(seen: { facility: string; modality: number; files: number }[]): Intake {
+interface Seen {
+  facility: string;
+  modality: number;
+  files: number;
+  brief?: unknown;
+}
+
+function fakeIntake(seen: Seen[]): Intake {
   return {
-    async ingest(facility, modality, files) {
-      seen.push({ facility, modality, files: files.length });
+    async ingest(facility, modality, files, brief) {
+      seen.push({ facility, modality, files: files.length, brief });
       if (files.length === 0) throw new IntakeError("add at least one file");
       return {
         studyId: "id-1",
@@ -49,6 +56,7 @@ function fakeIntake(seen: { facility: string; modality: number; files: number }[
           modality: 1,
           files: [{ index: 0, kind: "png", bytes: 3, sha256: "" }],
         },
+        brief: { region: "Chest", question: "TB?" },
       };
     },
     readFile: async (_id, index) => (index === 0 ? Uint8Array.from([1, 2, 3]) : null),
@@ -64,11 +72,24 @@ function upload(fields: Record<string, string>, files: Blob[] = [jpeg()]) {
 
 describe("POST /studies", () => {
   it("accepts files and returns the study hash", async () => {
-    const seen: { facility: string; modality: number; files: number }[] = [];
+    const seen: Seen[] = [];
     const res = await routes(fakeIntake(seen)).request(upload({ modality: "1" }, [jpeg(), jpeg()]));
     expect(res.status).toBe(201);
     expect(await res.json()).toMatchObject({ studyId: "id-1", studyHash: "ab".repeat(32) });
-    expect(seen).toEqual([{ facility: FACILITY, modality: 1, files: 2 }]);
+    expect(seen).toEqual([{ facility: FACILITY, modality: 1, files: 2, brief: null }]);
+  });
+
+  it("passes the trimmed brief and refuses one that is too long", async () => {
+    const seen: Seen[] = [];
+    const app = routes(fakeIntake(seen));
+    await app.request(upload({ modality: "1", region: " Chest, PA ", question: "Pneumonia?" }));
+    expect(seen[0]?.brief).toEqual({ region: "Chest, PA", question: "Pneumonia?" });
+    await app.request(upload({ modality: "1", question: "  " }));
+    expect(seen[1]?.brief).toBeNull();
+
+    const res = await app.request(upload({ modality: "1", question: "x".repeat(1001) }));
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ reason: expect.stringContaining("1000") });
   });
 
   it("answers 200 for a repeat upload", async () => {
@@ -126,7 +147,11 @@ describe("GET /studies/:id", () => {
     const res = await get(`/studies/${VIEWABLE}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(await res.json()).toMatchObject({ role: "facility", caseId: "3" });
+    expect(await res.json()).toMatchObject({
+      role: "facility",
+      caseId: "3",
+      brief: { region: "Chest", question: "TB?" },
+    });
   });
 
   it("serves file bytes with the sniffed type", async () => {
@@ -147,7 +172,7 @@ describe("GET /studies/:id", () => {
 
 describe("study routes without sign in", () => {
   it("answer 401 and never reach intake", async () => {
-    const seen: { facility: string; modality: number; files: number }[] = [];
+    const seen: Seen[] = [];
     const app = routes(fakeIntake(seen));
     const body = new FormData();
     body.set("modality", "1");
@@ -162,7 +187,7 @@ describe("study routes without sign in", () => {
   });
 
   it("ignore a facility field in the form", async () => {
-    const seen: { facility: string; modality: number; files: number }[] = [];
+    const seen: Seen[] = [];
     await routes(fakeIntake(seen)).request(
       upload({ facility: `G${"B".repeat(55)}`, modality: "1" }),
     );

@@ -49,9 +49,9 @@ packages/
 | GET    | `/v1/auth?account=G...`           | sign in challenge (SEP-10)                                  |
 | POST   | `/v1/auth`                        | signed challenge in, session token out                      |
 | GET    | `/v1/me`                          | the signed in account and its onchain records               |
-| POST   | `/v1/studies`                     | multipart upload: `modality`, `file`                        |
+| POST   | `/v1/studies`                     | multipart upload: `modality`, `file`, `region`, `question`  |
 | POST   | `/v1/studies/:id/case`            | link a study to the case opened for it                      |
-| GET    | `/v1/studies/:id`                 | manifest, for the facility or the case's reader             |
+| GET    | `/v1/studies/:id`                 | manifest and brief, for the facility or the case's reader   |
 | GET    | `/v1/studies/:id/files/:n`        | one decrypted file, same rule                               |
 
 Routes under `/v1/me` and `/v1/studies` need `Authorization: Bearer <token>`.

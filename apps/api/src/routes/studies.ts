@@ -11,11 +11,13 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { type AuthEnv, requireAccount, type Sessions } from "../auth/session.ts";
-import { type FileKind, IntakeError, LIMITS } from "../intake/manifest.ts";
+import { cleanBrief, type FileKind, IntakeError, LIMITS } from "../intake/manifest.ts";
 import { type Intake, LinkError, type LinkFailure } from "../intake/service.ts";
 
 const form = z.object({
   modality: z.coerce.number().int().positive(),
+  region: z.string().optional(),
+  question: z.string().optional(),
 });
 
 const linkBody = z.object({
@@ -71,7 +73,8 @@ export function studyRoutes(intake: Intake, sessions: Sessions) {
       const files = await Promise.all(list.map(async (f) => new Uint8Array(await f.arrayBuffer())));
 
       try {
-        const result = await intake.ingest(c.get("account"), fields.data.modality, files);
+        const brief = cleanBrief(fields.data.region, fields.data.question);
+        const result = await intake.ingest(c.get("account"), fields.data.modality, files, brief);
         return c.json(
           {
             studyId: result.studyId,
@@ -102,6 +105,7 @@ export function studyRoutes(intake: Intake, sessions: Sessions) {
       caseId: study.caseId?.toString() ?? null,
       studyHash: study.studyHash,
       manifest: study.manifest,
+      brief: study.brief,
     });
   });
 
