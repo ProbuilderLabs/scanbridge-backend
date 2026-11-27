@@ -13,6 +13,7 @@ import { createSessions } from "./auth/session.ts";
 import { createWebAuth } from "./auth/web-auth.ts";
 import { loadApiEnv } from "./config.ts";
 import { createIntake } from "./intake/service.ts";
+import { createReports } from "./reports/service.ts";
 
 const env = loadApiEnv();
 const logger = pino({ level: env.LOG_LEVEL });
@@ -59,12 +60,9 @@ const reader = createReader({
   networkPassphrase,
   allowHttp: env.STELLAR_RPC_URL.startsWith("http://"),
 });
-const intake = createIntake({
-  db,
-  store,
-  masterKey: parseMasterKey(env.MASTER_KEY),
-  cases: caseViews(reader, contracts.cases),
-});
+const masterKey = parseMasterKey(env.MASTER_KEY);
+const intake = createIntake({ db, store, masterKey, cases: caseViews(reader, contracts.cases) });
+const reports = createReports({ db, masterKey });
 
 const auth = {
   networkPassphrase,
@@ -86,6 +84,7 @@ const app = createApp({
   logger,
   db,
   intake,
+  reports,
   auth,
   corsOrigins: env.CORS_ORIGINS,
   checks: { stellarRpc: rpcHealthy, database: dbHealthy },

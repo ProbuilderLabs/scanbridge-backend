@@ -134,6 +134,21 @@ export const studies = pgTable(
   (t) => [index("studies_facility_idx").on(t.facilityAddress)],
 );
 
+/**
+ * Signed reports, sealed with the study's data key. Their canonical hash is
+ * what the reader puts onchain with `submit_report`, so the facility can
+ * check the text it reads is the text the reader signed.
+ */
+export const reports = pgTable("reports", {
+  caseId: bigint("case_id", { mode: "bigint" }).primaryKey(),
+  readerAddress: text("reader_address").notNull(),
+  reportHash: text("report_hash").notNull(),
+  bodySealed: text("body_sealed").notNull(),
+  critical: boolean("critical").notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const agentActions = pgTable(
   "agent_actions",
   {

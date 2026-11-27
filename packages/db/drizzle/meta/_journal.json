@@ -15,6 +15,13 @@
       "when": 1796711824300,
       "tag": "0001_study_brief",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796713381390,
+      "tag": "0002_reports",
+      "breakpoints": true
     }
   ]
 }

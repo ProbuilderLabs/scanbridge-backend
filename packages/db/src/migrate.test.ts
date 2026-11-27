@@ -22,6 +22,7 @@ describe.skipIf(!url)("migrations", () => {
         "indexer_cursors",
         "offers",
         "readers",
+        "reports",
         "studies",
       ]);
     } finally {

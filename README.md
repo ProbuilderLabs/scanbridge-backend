@@ -55,6 +55,8 @@ packages/
 | GET    | `/v1/studies/:id`                 | manifest and brief, for the facility or the case's reader   |
 | GET    | `/v1/studies/:id/files/:n`        | one decrypted file, same rule                               |
 | GET    | `/v1/cases/:id/study`             | the study behind a case, same rule                          |
+| PUT    | `/v1/cases/:id/report`            | the reader saves the signed report and gets its hash        |
+| GET    | `/v1/cases/:id/report`            | the report, checked against the hash onchain                |
 
 Routes under `/v1/me` and `/v1/studies` need `Authorization: Bearer <token>`.
 
