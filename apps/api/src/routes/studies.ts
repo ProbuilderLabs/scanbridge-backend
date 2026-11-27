@@ -43,7 +43,10 @@ const MIME: Record<FileKind, string> = {
 /** Whole request cap; per file limits are checked by the manifest. */
 export const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 
-export function studyRoutes(intake: Intake, sessions: Sessions) {
+export function studyRoutes(
+  intake: Pick<Intake, "ingest" | "link" | "viewable" | "readFile">,
+  sessions: Sessions,
+) {
   const app = new Hono<AuthEnv>();
   app.use("/studies/*", requireAccount(sessions));
   app.use("/studies", requireAccount(sessions));
