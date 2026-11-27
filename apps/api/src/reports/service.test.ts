@@ -123,4 +123,36 @@ describe.skipIf(!TEST_DATABASE_URL)("reports", () => {
       reason: "wrong_status",
     });
   });
+
+  it("records the facility's acknowledgement of a critical finding once", async () => {
+    await setStatus("Claimed");
+    const { reportHash } = await reports.save(READER, 70n, report());
+    const reason = (p: Promise<unknown>) =>
+      p.then(
+        () => "ok",
+        (e: { reason?: string }) => e.reason,
+      );
+    // Not before the hash is onchain, and never for someone else.
+    expect(await reason(reports.acknowledge(FACILITY, 70n))).toBe("not_found");
+    await setStatus("Reported", reportHash);
+    expect(await reason(reports.acknowledge(OTHER, 70n))).toBe("not_found");
+    expect((await reports.read(FACILITY, 70n))?.acknowledgedAt).toBeNull();
+
+    const first = await reports.acknowledge(FACILITY, 70n);
+    expect(first.acknowledgedBy).toBe(FACILITY);
+    expect(first.acknowledgedAt).toBeInstanceOf(Date);
+    const again = await reports.acknowledge(FACILITY, 70n);
+    expect(again.acknowledgedAt).toEqual(first.acknowledgedAt);
+    expect((await reports.read(FACILITY, 70n))?.acknowledgedAt).toEqual(first.acknowledgedAt);
+  });
+
+  it("has nothing to acknowledge on a routine report", async () => {
+    await db.delete(schema.reports).where(eq(schema.reports.caseId, 70n));
+    await setStatus("Claimed");
+    const { reportHash } = await reports.save(READER, 70n, report({ critical: false }));
+    await setStatus("Reported", reportHash);
+    await expect(reports.acknowledge(FACILITY, 70n)).rejects.toMatchObject({
+      reason: "not_critical",
+    });
+  });
 });
