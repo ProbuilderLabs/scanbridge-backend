@@ -27,7 +27,7 @@ interface Seen {
 }
 
 function fakeIntake(seen: Seen[]): Parameters<typeof studyRoutes>[0] {
-  return {
+  const fake: Parameters<typeof studyRoutes>[0] = {
     async ingest(facility, modality, files, brief) {
       seen.push({ facility, modality, files: files.length, brief });
       if (files.length === 0) throw new IntakeError("add at least one file");
@@ -59,8 +59,12 @@ function fakeIntake(seen: Seen[]): Parameters<typeof studyRoutes>[0] {
         brief: { region: "Chest", question: "TB?" },
       };
     },
+    async viewableByCase(account, caseId) {
+      return caseId === 3n ? fake.viewable(account, VIEWABLE) : null;
+    },
     readFile: async (_id, index) => (index === 0 ? Uint8Array.from([1, 2, 3]) : null),
   };
+  return fake;
 }
 
 function upload(fields: Record<string, string>, files: Blob[] = [jpeg()]) {
@@ -152,6 +156,16 @@ describe("GET /studies/:id", () => {
       caseId: "3",
       brief: { region: "Chest", question: "TB?" },
     });
+  });
+
+  it("finds the study behind a case for whoever may view it", async () => {
+    const res = await get("/cases/3/study");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ studyId: VIEWABLE, caseId: "3" });
+    expect((await get("/cases/4/study")).status).toBe(404);
+    expect((await get("/cases/x/study")).status).toBe(400);
+    const anonymous = await routes(fakeIntake([])).request("http://x/cases/3/study");
+    expect(anonymous.status).toBe(401);
   });
 
   it("serves file bytes with the sniffed type", async () => {

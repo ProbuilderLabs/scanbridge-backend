@@ -50,7 +50,7 @@ const openBrief = (sealed: string, dataKey: Uint8Array, studyId: string): Brief 
   JSON.parse(open(Buffer.from(sealed, "base64"), dataKey, briefContext(studyId)).toString());
 
 export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
-  return {
+  const intake = {
     /**
      * Checks, seals and stores a study for an active facility. The returned
      * hash is what the facility passes to `open_case`.
@@ -193,6 +193,15 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
       };
     },
 
+    /** The study linked to a case, under the same rule as `viewable`. */
+    async viewableByCase(account: string, caseId: bigint) {
+      const [row] = await db
+        .select({ id: studies.id })
+        .from(studies)
+        .where(eq(studies.caseId, caseId));
+      return row ? intake.viewable(account, row.id) : null;
+    },
+
     /**
      * The reader's live offers with what they need to decide: the facility's
      * brief, opened only for a reader on the shortlist, and the report window
@@ -244,6 +253,7 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
       return open(sealed, dataKey, fileContext(studyId, index));
     },
   };
+  return intake;
 }
 
 export type Intake = ReturnType<typeof createIntake>;

@@ -40,11 +40,27 @@ const MIME: Record<FileKind, string> = {
   pdf: "application/pdf",
 };
 
+const caseIdParam = z
+  .string()
+  .regex(/^\d{1,19}$/)
+  .transform((s) => BigInt(s));
+
+type ViewableStudy = NonNullable<Awaited<ReturnType<Intake["viewable"]>>>;
+
+const studyJson = (study: ViewableStudy) => ({
+  studyId: study.studyId,
+  role: study.role,
+  caseId: study.caseId?.toString() ?? null,
+  studyHash: study.studyHash,
+  manifest: study.manifest,
+  brief: study.brief,
+});
+
 /** Whole request cap; per file limits are checked by the manifest. */
 export const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 
 export function studyRoutes(
-  intake: Pick<Intake, "ingest" | "link" | "viewable" | "readFile">,
+  intake: Pick<Intake, "ingest" | "link" | "viewable" | "viewableByCase" | "readFile">,
   sessions: Sessions,
 ) {
   const app = new Hono<AuthEnv>();
@@ -102,14 +118,17 @@ export function studyRoutes(
     const study = await intake.viewable(c.get("account"), id.data);
     if (!study) return c.json({ error: "not_found" }, 404);
     c.header("Cache-Control", "no-store");
-    return c.json({
-      studyId: study.studyId,
-      role: study.role,
-      caseId: study.caseId?.toString() ?? null,
-      studyHash: study.studyHash,
-      manifest: study.manifest,
-      brief: study.brief,
-    });
+    return c.json(studyJson(study));
+  });
+
+  /** The study behind a case, for the reader's workstation and the facility's case page. */
+  app.get("/cases/:id/study", requireAccount(sessions), async (c) => {
+    const id = caseIdParam.safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "invalid_request" }, 400);
+    const study = await intake.viewableByCase(c.get("account"), id.data);
+    if (!study) return c.json({ error: "not_found" }, 404);
+    c.header("Cache-Control", "no-store");
+    return c.json(studyJson(study));
   });
 
   app.get("/studies/:id/files/:index", async (c) => {

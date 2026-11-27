@@ -142,6 +142,9 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
 
     await insertCase("Claimed", "GREADER");
     expect(await role("GREADER")).toBe("reader");
+    expect((await intake.viewableByCase("GREADER", 40n))?.studyId).toBe(studyId);
+    expect(await intake.viewableByCase("GOTHER", 40n)).toBeNull();
+    expect(await intake.viewableByCase("GREADER", 999n)).toBeNull();
     expect(await role("GOTHER")).toBeNull();
     expect(await role(SECOND)).toBeNull();
     expect((await intake.viewable(FACILITY, studyId))?.manifest.files).toHaveLength(1);
