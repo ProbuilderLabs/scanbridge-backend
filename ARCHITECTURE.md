@@ -35,6 +35,9 @@ flowchart LR
    with the study's key and returns its canonical hash, then signs
    `submit_report` with that hash. The facility reads it through
    `GET /v1/cases/:id/report`, which checks the text against the hash onchain.
+   A critical report stays on `GET /v1/me/critical` until the facility
+   confirms it acted with `POST /v1/cases/:id/report/acknowledge`. The first
+   acknowledgement, with its time and account, is kept.
 8. The facility accepts or disputes, or the review window ends, and the
    contract pays. The keeper calls the public deadline functions when nobody
    else has.
