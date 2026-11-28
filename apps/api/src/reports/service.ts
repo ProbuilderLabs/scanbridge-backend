@@ -5,7 +5,7 @@
  */
 import { hashCanonical, open, seal, unwrapDataKey } from "@scanbridge/crypto";
 import { type Db, schema } from "@scanbridge/db";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 const { cases, reports, studies } = schema;
@@ -26,7 +26,8 @@ export const reportSchema = z.object({
 export type Report = z.infer<typeof reportSchema>;
 
 /** Case states in which the facility may read the report: it is onchain. */
-const FACILITY_CAN_READ = new Set(["Reported", "Disputed", "Paid", "Refunded", "Split"]);
+const READABLE = ["Reported", "Disputed", "Paid", "Refunded", "Split"] as const;
+const FACILITY_CAN_READ = new Set<string>(READABLE);
 
 export type ReportFailure =
   | "not_found"
@@ -136,6 +137,30 @@ export function createReports({ db, masterKey }: { db: Db; masterKey: Uint8Array
         acknowledgedAt: stored.acknowledgedAt,
         acknowledgedBy: stored.acknowledgedBy,
       };
+    },
+
+    /** Critical findings the facility can read but has not acknowledged, oldest first. */
+    async unacknowledged(facility: string) {
+      return db
+        .select({
+          caseId: cases.id,
+          modality: cases.modality,
+          urgency: cases.urgency,
+          reportedAt: reports.updatedAt,
+        })
+        .from(reports)
+        .innerJoin(cases, eq(cases.id, reports.caseId))
+        .where(
+          and(
+            eq(cases.facilityAddress, facility),
+            eq(reports.critical, true),
+            isNull(reports.acknowledgedAt),
+            inArray(cases.status, [...READABLE]),
+            // Only the text that went onchain counts.
+            eq(cases.reportHash, reports.reportHash),
+          ),
+        )
+        .orderBy(asc(reports.updatedAt));
     },
 
     /**

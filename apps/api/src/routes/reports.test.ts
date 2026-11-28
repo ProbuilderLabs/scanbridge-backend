@@ -21,6 +21,14 @@ function setup(over: Partial<Reports> = {}) {
   const reports: Reports = {
     save: vi.fn(async () => ({ reportHash: "cd".repeat(32) })),
     read: vi.fn(async () => null),
+    unacknowledged: vi.fn(async () => [
+      {
+        caseId: 70n,
+        modality: 1,
+        urgency: "Stat" as const,
+        reportedAt: new Date("2026-12-08T02:40:00.000Z"),
+      },
+    ]),
     acknowledge: vi.fn(async () => ({
       acknowledgedAt: new Date("2026-12-08T03:00:00.000Z"),
       acknowledgedBy: READER,
@@ -110,5 +118,19 @@ describe("report routes", () => {
     expect((await post("70")).status).toBe(409);
     expect((await post("71")).status).toBe(404);
     expect((await post("x")).status).toBe(400);
+  });
+
+  it("lists the signed in facility's critical findings still to acknowledge", async () => {
+    const { reports, app } = setup();
+    const res = await app.request("/me/critical", await authed());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({
+      critical: [
+        { caseId: "70", modality: 1, urgency: "Stat", reportedAt: "2026-12-08T02:40:00.000Z" },
+      ],
+    });
+    expect(reports.unacknowledged).toHaveBeenCalledWith(READER);
+    expect((await app.request("/me/critical")).status).toBe(401);
   });
 });

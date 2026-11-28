@@ -52,6 +52,15 @@ export function reportRoutes(reports: Reports, sessions: Sessions) {
     return c.json(found);
   });
 
+  /** Critical findings waiting for the signed in facility to acknowledge them. */
+  app.get("/me/critical", requireAccount(sessions), async (c) => {
+    const rows = await reports.unacknowledged(c.get("account"));
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      critical: rows.map((r) => ({ ...r, caseId: r.caseId.toString() })),
+    });
+  });
+
   /** The facility confirms it has acted on a critical finding. */
   app.post("/cases/:id/report/acknowledge", async (c) => {
     const id = caseId.safeParse(c.req.param("id"));
