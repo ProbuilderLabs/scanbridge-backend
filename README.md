@@ -96,6 +96,29 @@ To run against the testnet contracts instead of a local network, set
 `STELLAR_NETWORK=testnet` and the testnet RPC URL. The contract ids and the
 ledger to index from are already recorded in `packages/shared`.
 
+### End to end on testnet
+
+`apps/api/src/e2e/testnet.ts` takes one case through the whole flow against
+the running API, indexer and agents: upload, `open_case`, the router's offer,
+claim, study download, the reader's report and `submit_report`, the critical
+finding acknowledgement and `accept`, checking what each side sees.
+
+1. Seed the identities, roles and trustlines once with
+   `scanbridge-contracts/scripts/seed-testnet.sh`.
+2. Send testnet USDC to the facility address it prints, from
+   [faucet.circle.com](https://faucet.circle.com). Each run costs 1 USDC.
+3. Point `.env` at testnet, with `AGENT_SECRET_KEY` holding the router
+   identity's key, and use a database the test suite does not reset.
+4. Start the api, indexer and agents, then run:
+
+```bash
+pnpm --filter @scanbridge/api e2e:testnet
+```
+
+The facility and reader keys are read from the stellar CLI at run time.
+`E2E_FACILITY`, `E2E_READER`, `E2E_PRICE` and `E2E_API_URL` override the
+defaults. A run takes about a minute.
+
 The apps run TypeScript directly with Node's built in type stripping, so there
 is no build step. That is why the code uses `.ts` import paths and avoids enums
 and other syntax Node cannot strip.
