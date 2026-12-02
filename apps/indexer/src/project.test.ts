@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { project, toDate } from "./project.ts";
 
 const AT = new Date("2026-12-08T10:00:00Z");
+const META = { at: AT, txHash: "ab12" };
 const F = "GFACILITY";
 const R = "GREADER";
 
@@ -18,7 +19,7 @@ describe("project: cases", () => {
       price: 500n,
       claimBy: 1_800_000_000n,
     };
-    expect(project(event, AT)).toEqual([
+    expect(project(event, META)).toEqual([
       {
         kind: "case.insert",
         id: 1n,
@@ -34,7 +35,7 @@ describe("project: cases", () => {
   });
 
   it("assigns the reader on claim and drops the shortlist", () => {
-    const changes = project({ type: "case_claimed", caseId: 2n, reader: R, reportBy: 10n }, AT);
+    const changes = project({ type: "case_claimed", caseId: 2n, reader: R, reportBy: 10n }, META);
     expect(changes).toEqual([
       {
         kind: "case.update",
@@ -46,7 +47,7 @@ describe("project: cases", () => {
   });
 
   it("reopens lapsed claims without a reader", () => {
-    const [change] = project({ type: "claim_lapsed", caseId: 3n, reader: R, claimBy: 20n }, AT);
+    const [change] = project({ type: "claim_lapsed", caseId: 3n, reader: R, claimBy: 20n }, META);
     expect(change).toEqual({
       kind: "case.update",
       id: 3n,
@@ -54,17 +55,24 @@ describe("project: cases", () => {
     });
   });
 
-  it("settles payouts and refunds with amounts and time", () => {
+  it("settles payouts and refunds with amounts, time and transaction", () => {
     expect(
-      project({ type: "case_paid", caseId: 4n, reader: R, readerAmount: 45n, fee: 5n }, AT),
+      project({ type: "case_paid", caseId: 4n, reader: R, readerAmount: 45n, fee: 5n }, META),
     ).toContainEqual({
       kind: "case.update",
       id: 4n,
-      patch: { status: "Paid", readerAmount: 45n, fee: 5n, deadline: null, settledAt: AT },
+      patch: {
+        status: "Paid",
+        readerAmount: 45n,
+        fee: 5n,
+        deadline: null,
+        settledAt: AT,
+        settledTx: "ab12",
+      },
     });
     for (const type of ["case_cancelled", "case_expired"] as const) {
-      expect(project({ type, caseId: 5n, refund: 50n }, AT)[0]).toMatchObject({
-        patch: { status: "Refunded", facilityRefund: 50n, settledAt: AT },
+      expect(project({ type, caseId: 5n, refund: 50n }, META)[0]).toMatchObject({
+        patch: { status: "Refunded", facilityRefund: 50n, settledAt: AT, settledTx: "ab12" },
       });
     }
   });
@@ -81,7 +89,7 @@ describe("project: cases", () => {
           facilityRefund: 0n,
           fee: 0n,
         },
-        AT,
+        META,
       )[0];
     expect(ruling(0)).toMatchObject({ patch: { status: "Refunded" } });
     expect(ruling(10_000)).toMatchObject({ patch: { status: "Paid" } });
@@ -90,12 +98,12 @@ describe("project: cases", () => {
 
   it("stores shortlists and review deadlines", () => {
     expect(
-      project({ type: "case_offered", caseId: 7n, readers: [R, "GB"], until: 30n }, AT),
+      project({ type: "case_offered", caseId: 7n, readers: [R, "GB"], until: 30n }, META),
     ).toEqual([{ kind: "offers.replace", caseId: 7n, readers: [R, "GB"], until: toDate(30n) }]);
     expect(
       project(
         { type: "report_submitted", caseId: 7n, reader: R, reportHash: "ab", reviewUntil: 40n },
-        AT,
+        META,
       ),
     ).toEqual([
       {
@@ -104,7 +112,7 @@ describe("project: cases", () => {
         patch: { status: "Reported", reportHash: "ab", deadline: toDate(40n) },
       },
     ]);
-    expect(project({ type: "case_disputed", caseId: 7n, reasonHash: "cd" }, AT)).toEqual([
+    expect(project({ type: "case_disputed", caseId: 7n, reasonHash: "cd" }, META)).toEqual([
       {
         kind: "case.update",
         id: 7n,
@@ -116,7 +124,7 @@ describe("project: cases", () => {
 
 describe("project: registry", () => {
   it("tracks reader verification, availability and suspension", () => {
-    expect(project({ type: "reader_registered", reader: R }, AT)).toEqual([
+    expect(project({ type: "reader_registered", reader: R }, META)).toEqual([
       { kind: "reader.insert", address: R, registeredAt: AT },
     ]);
     expect(
@@ -128,7 +136,7 @@ describe("project: registry", () => {
           modalities: 3,
           licenseExpiry: 100n,
         },
-        AT,
+        META,
       ),
     ).toEqual([
       {
@@ -138,17 +146,17 @@ describe("project: registry", () => {
       },
     ]);
     expect(
-      project({ type: "reader_availability_changed", reader: R, available: true }, AT),
+      project({ type: "reader_availability_changed", reader: R, available: true }, META),
     ).toEqual([{ kind: "reader.update", address: R, patch: { available: true } }]);
-    expect(project({ type: "reader_suspended", reader: R, by: "GA", reason: "lic" }, AT)).toEqual([
-      { kind: "reader.update", address: R, patch: { status: "Suspended", suspendReason: "lic" } },
-    ]);
-    expect(project({ type: "reader_key_rotated", reader: R }, AT)).toEqual([]);
+    expect(project({ type: "reader_suspended", reader: R, by: "GA", reason: "lic" }, META)).toEqual(
+      [{ kind: "reader.update", address: R, patch: { status: "Suspended", suspendReason: "lic" } }],
+    );
+    expect(project({ type: "reader_key_rotated", reader: R }, META)).toEqual([]);
   });
 
   it("counts every outcome", () => {
     const stats = (["Completed", "ClaimExpired", "DisputeLost", "DisputeWon"] as const).map(
-      (outcome) => project({ type: "outcome_recorded", reader: R, outcome }, AT)[0],
+      (outcome) => project({ type: "outcome_recorded", reader: R, outcome }, META)[0],
     );
     expect(stats).toEqual([
       { kind: "reader.count", address: R, stat: "completed" },
@@ -159,20 +167,20 @@ describe("project: registry", () => {
   });
 
   it("tracks facilities", () => {
-    expect(project({ type: "facility_registered", facility: F, country: "NG" }, AT)).toEqual([
+    expect(project({ type: "facility_registered", facility: F, country: "NG" }, META)).toEqual([
       { kind: "facility.insert", address: F, country: "NG", registeredAt: AT },
     ]);
-    expect(project({ type: "facility_verified", facility: F, verifier: "GV" }, AT)).toEqual([
+    expect(project({ type: "facility_verified", facility: F, verifier: "GV" }, META)).toEqual([
       { kind: "facility.update", address: F, patch: { status: "Active", verifiedBy: "GV" } },
     ]);
-    expect(project({ type: "facility_suspended", facility: F, by: "GA", reason: "x" }, AT)).toEqual(
-      [
-        {
-          kind: "facility.update",
-          address: F,
-          patch: { status: "Suspended", suspendReason: "x" },
-        },
-      ],
-    );
+    expect(
+      project({ type: "facility_suspended", facility: F, by: "GA", reason: "x" }, META),
+    ).toEqual([
+      {
+        kind: "facility.update",
+        address: F,
+        patch: { status: "Suspended", suspendReason: "x" },
+      },
+    ]);
   });
 });

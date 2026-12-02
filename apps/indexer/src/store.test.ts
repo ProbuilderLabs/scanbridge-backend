@@ -101,7 +101,8 @@ describe.skipIf(!TEST_DATABASE_URL)("indexer store", () => {
   }
 
   it("builds projections and moves the cursor", async () => {
-    const result = await store.ingest("main", happyPath(), { cursor: "c1", ledger: 107 });
+    const page = happyPath();
+    const result = await store.ingest("main", page, { cursor: "c1", ledger: 107 });
     expect(result).toEqual({ stored: 9, projected: 9, failed: [] });
 
     const [f] = await db.select().from(schema.facilities);
@@ -125,6 +126,8 @@ describe.skipIf(!TEST_DATABASE_URL)("indexer store", () => {
       deadline: null,
     });
     expect(c?.settledAt).toBeInstanceOf(Date);
+    const payout = page.find((e) => e.contractId === CASES && e.ledger === 107);
+    expect(c?.settledTx).toBe(payout?.txHash);
     expect(await db.select().from(schema.offers)).toEqual([]);
     expect(await store.getCursor("main")).toEqual({ cursor: "c1", ledger: 107 });
   });
