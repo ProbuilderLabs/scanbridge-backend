@@ -43,6 +43,7 @@ packages/
 | GET    | `/v1/cases/:id`                    | one case with its current shortlist                         |
 | GET    | `/v1/readers/:address`             | reader record and track record                              |
 | GET    | `/v1/readers/:address/offers`      | live offers for a reader                                    |
+| GET    | `/v1/readers/:address/earnings`    | paid by month, in escrow, payouts with their transaction    |
 | GET    | `/v1/facilities/:address`          | facility record                                             |
 | GET    | `/v1/facilities/:address/summary`  | case counts per status and USDC still in escrow             |
 | GET    | `/v1/stats`                        | cases read, median turnaround, readers, paid                |

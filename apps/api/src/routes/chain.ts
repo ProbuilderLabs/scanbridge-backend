@@ -35,6 +35,15 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+const earningsQuery = z.object({
+  /** Return payouts settled before this case's payout, for paging back. */
+  before: caseId.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+/** Statuses where a reader holds the case and its price is still in escrow. */
+const IN_PROGRESS = ["Claimed", "Reported", "Disputed"] as const;
+
 function invalid(error: z.ZodError) {
   return { error: "invalid_request", issues: error.issues.map((i) => i.message) };
 }
@@ -140,6 +149,96 @@ export function chainRoutes(db: Db) {
       if ((HELD as readonly string[]).includes(row.status)) held += BigInt(row.total);
     }
     return c.json({ counts, held: held.toString() });
+  });
+
+  /**
+   * What a reader has been paid, month by month, what is still in escrow on
+   * cases they hold, and each payout with the transaction that made it.
+   */
+  app.get("/readers/:address/earnings", async (c) => {
+    const a = address.safeParse(c.req.param("address"));
+    if (!a.success) return c.json(invalid(a.error), 400);
+    const q = earningsQuery.safeParse(c.req.query());
+    if (!q.success) return c.json(invalid(q.error), 400);
+    const { before, limit } = q.data;
+
+    const paidOut = and(
+      eq(cases.readerAddress, a.data),
+      inArray(cases.status, ["Paid", "Split"]),
+      gt(cases.readerAmount, 0n),
+    );
+    const month = sql<string>`to_char(${cases.settledAt} at time zone 'UTC', 'YYYY-MM')`;
+    const [[paid], months, held, payouts] = await Promise.all([
+      db
+        .select({
+          total: sql<string>`coalesce(sum(${cases.readerAmount}), 0)::text`,
+          cases: sql<number>`count(*)::int`,
+        })
+        .from(cases)
+        .where(paidOut),
+      db
+        .select({
+          month,
+          total: sql<string>`sum(${cases.readerAmount})::text`,
+          cases: sql<number>`count(*)::int`,
+        })
+        .from(cases)
+        .where(
+          and(
+            paidOut,
+            sql`${cases.settledAt} >= date_trunc('month', now() at time zone 'UTC') at time zone 'UTC' - interval '11 months'`,
+          ),
+        )
+        .groupBy(month)
+        .orderBy(month),
+      db
+        .select({
+          status: cases.status,
+          count: sql<number>`count(*)::int`,
+          gross: sql<string>`sum(${cases.price})::text`,
+        })
+        .from(cases)
+        .where(and(eq(cases.readerAddress, a.data), inArray(cases.status, [...IN_PROGRESS])))
+        .groupBy(cases.status),
+      db
+        .select({
+          caseId: cases.id,
+          modality: cases.modality,
+          urgency: cases.urgency,
+          status: cases.status,
+          price: cases.price,
+          readerAmount: cases.readerAmount,
+          settledAt: cases.settledAt,
+          settledTx: cases.settledTx,
+        })
+        .from(cases)
+        .where(
+          and(
+            paidOut,
+            before === undefined
+              ? undefined
+              : sql`(${cases.settledAt}, ${cases.id}) < (select settled_at, id from cases where id = ${before})`,
+          ),
+        )
+        .orderBy(desc(cases.settledAt), desc(cases.id))
+        .limit(limit),
+    ]);
+
+    const inProgress = Object.fromEntries(
+      IN_PROGRESS.map((s) => [s, { count: 0, gross: "0" }]),
+    ) as Record<(typeof IN_PROGRESS)[number], { count: number; gross: string }>;
+    for (const row of held) {
+      inProgress[row.status as (typeof IN_PROGRESS)[number]] = {
+        count: row.count,
+        gross: row.gross,
+      };
+    }
+    return c.json({
+      paid: paid ?? { total: "0", cases: 0 },
+      months,
+      inProgress,
+      payouts: toJson(payouts),
+    });
   });
 
   /** Public network figures for the landing page. */
