@@ -102,7 +102,7 @@ export function createApp({
   if (auth) app.route("/v1", authRoutes(auth, db));
   if (db) app.route("/v1", chainRoutes(db));
   if (intake && auth) {
-    app.route("/v1", studyRoutes(intake, auth.sessions));
+    app.route("/v1", studyRoutes(intake, auth.sessions, uploads));
     if (uploads) app.route("/v1", uploadRoutes(uploads, auth.sessions));
     app.route("/v1", readerRoutes(intake, auth.sessions));
   }

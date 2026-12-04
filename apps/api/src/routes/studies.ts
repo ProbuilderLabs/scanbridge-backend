@@ -13,11 +13,20 @@ import { z } from "zod";
 import { type AuthEnv, requireAccount, type Sessions } from "../auth/session.ts";
 import { cleanBrief, type FileKind, IntakeError, LIMITS } from "../intake/manifest.ts";
 import { type Intake, LinkError, type LinkFailure } from "../intake/service.ts";
+import { UploadError, type Uploads } from "../intake/uploads.ts";
 
 const form = z.object({
   modality: z.coerce.number().int().positive(),
   region: z.string().optional(),
   question: z.string().optional(),
+});
+
+/** A study made from finished resumable uploads, one per file, in order. */
+const fromUploads = z.object({
+  modality: z.number().int().positive(),
+  region: z.string().optional(),
+  question: z.string().optional(),
+  uploads: z.array(z.uuid()).min(1).max(LIMITS.maxFiles),
 });
 
 const linkBody = z.object({
@@ -62,6 +71,7 @@ export const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 export function studyRoutes(
   intake: Pick<Intake, "ingest" | "link" | "viewable" | "viewableByCase" | "readFile">,
   sessions: Sessions,
+  uploads?: Pick<Uploads, "take" | "discard">,
 ) {
   const app = new Hono<AuthEnv>();
   app.use("/studies/*", requireAccount(sessions));
@@ -74,26 +84,61 @@ export function studyRoutes(
       onError: (c) => c.json({ error: "too_large", limit: MAX_UPLOAD_BYTES }, 413),
     }),
     async (c) => {
-      const body = await c.req.parseBody({ all: true });
-      const fields = form.safeParse(body);
-      if (!fields.success) {
-        return c.json(
-          { error: "invalid_request", issues: fields.error.issues.map((i) => i.message) },
-          400,
+      const account = c.get("account");
+      let modality: number;
+      let region: string | undefined;
+      let question: string | undefined;
+      let files: Uint8Array[];
+      let uploadIds: string[] = [];
+
+      if (c.req.header("Content-Type")?.startsWith("application/json")) {
+        const body = fromUploads.safeParse(await c.req.json().catch(() => null));
+        if (!uploads || !body.success) {
+          return c.json(
+            {
+              error: "invalid_request",
+              issues: body.success
+                ? ["resumable uploads are not enabled"]
+                : body.error.issues.map((i) => i.message),
+            },
+            400,
+          );
+        }
+        ({ modality, region, question } = body.data);
+        uploadIds = body.data.uploads;
+        try {
+          files = await uploads.take(account, uploadIds);
+        } catch (error) {
+          if (error instanceof UploadError) {
+            return c.json({ error: "rejected", reason: error.message }, 422);
+          }
+          throw error;
+        }
+      } else {
+        const body = await c.req.parseBody({ all: true });
+        const fields = form.safeParse(body);
+        if (!fields.success) {
+          return c.json(
+            { error: "invalid_request", issues: fields.error.issues.map((i) => i.message) },
+            400,
+          );
+        }
+        ({ modality, region, question } = fields.data);
+        const raw = body.file;
+        const list = (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).filter(
+          (f): f is File => f instanceof File,
         );
+        if (list.length > LIMITS.maxFiles) {
+          return c.json({ error: "rejected", reason: `at most ${LIMITS.maxFiles} files` }, 422);
+        }
+        files = await Promise.all(list.map(async (f) => new Uint8Array(await f.arrayBuffer())));
       }
-      const raw = body.file;
-      const list = (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]).filter(
-        (f): f is File => f instanceof File,
-      );
-      if (list.length > LIMITS.maxFiles) {
-        return c.json({ error: "rejected", reason: `at most ${LIMITS.maxFiles} files` }, 422);
-      }
-      const files = await Promise.all(list.map(async (f) => new Uint8Array(await f.arrayBuffer())));
 
       try {
-        const brief = cleanBrief(fields.data.region, fields.data.question);
-        const result = await intake.ingest(c.get("account"), fields.data.modality, files, brief);
+        const brief = cleanBrief(region, question);
+        const result = await intake.ingest(account, modality, files, brief);
+        // The files now live sealed in the study; the staged chunks can go.
+        if (uploads && uploadIds.length > 0) await uploads.discard(account, uploadIds);
         return c.json(
           {
             studyId: result.studyId,

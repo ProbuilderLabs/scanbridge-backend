@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createSessions } from "../auth/session.ts";
 import { IntakeError } from "../intake/manifest.ts";
 import { LinkError } from "../intake/service.ts";
+import { UploadError } from "../intake/uploads.ts";
 import { studyRoutes } from "./studies.ts";
 
 const FACILITY = `G${"A".repeat(55)}`;
@@ -111,6 +112,74 @@ describe("POST /studies", () => {
     const res = await routes(fakeIntake([])).request(upload({ modality: "1" }, []));
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: "rejected", reason: "add at least one file" });
+  });
+});
+
+describe("POST /studies from resumable uploads", () => {
+  const U1 = "2a8d4f9c-1b3e-4c5d-8e6f-7a9b0c1d2e3f";
+  const U2 = "3b9e5a0d-2c4f-4d6e-9f70-8b0c1d2e3f40";
+
+  function withUploads(finished: string[]) {
+    const seen: Seen[] = [];
+    const discarded: string[] = [];
+    const app = studyRoutes(fakeIntake(seen), sessions, {
+      async take(_facility, ids) {
+        return ids.map((id) => {
+          if (!finished.includes(id))
+            throw new UploadError("incomplete", "upload 2 has not finished");
+          return Uint8Array.from([0xff, 0xd8, 0xff]);
+        });
+      },
+      async discard(_facility, ids) {
+        discarded.push(...ids);
+      },
+    });
+    const send = (body: unknown) =>
+      app.request(
+        "http://x/studies",
+        authed({
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+    return { seen, discarded, send };
+  }
+
+  it("makes a study from finished uploads and clears them", async () => {
+    const { seen, discarded, send } = withUploads([U1, U2]);
+    const res = await send({ modality: 1, region: "Chest", uploads: [U1, U2] });
+    expect(res.status).toBe(201);
+    expect(seen).toEqual([
+      { facility: FACILITY, modality: 1, files: 2, brief: { region: "Chest", question: null } },
+    ]);
+    expect(discarded).toEqual([U1, U2]);
+  });
+
+  it("refuses unfinished uploads and keeps them for a retry", async () => {
+    const { discarded, send } = withUploads([U1]);
+    const res = await send({ modality: 1, uploads: [U1, U2] });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ reason: "upload 2 has not finished" });
+    expect(discarded).toEqual([]);
+  });
+
+  it("validates the list", async () => {
+    const { send } = withUploads([]);
+    expect((await send({ modality: 1, uploads: [] })).status).toBe(400);
+    expect((await send({ modality: 1, uploads: ["nope"] })).status).toBe(400);
+  });
+
+  it("is refused when resumable uploads are off", async () => {
+    const res = await routes(fakeIntake([])).request(
+      "http://x/studies",
+      authed({
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ modality: 1, uploads: [U1] }),
+      }),
+    );
+    expect(res.status).toBe(400);
   });
 });
 
