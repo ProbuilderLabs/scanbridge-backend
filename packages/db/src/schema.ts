@@ -137,6 +137,26 @@ export const studies = pgTable(
 );
 
 /**
+ * Resumable uploads (tus) of single deidentified files, before they become a
+ * study. Each chunk is sealed with the upload's own data key and stored as a
+ * separate object, listed in `parts` in order. Rows expire after a day.
+ */
+export const uploads = pgTable(
+  "uploads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    facilityAddress: text("facility_address").notNull(),
+    length: bigint("length", { mode: "number" }).notNull(),
+    offset: bigint("offset", { mode: "number" }).notNull().default(0),
+    parts: jsonb("parts").$type<{ key: string; bytes: number }[]>().notNull().default([]),
+    dataKeyWrapped: text("data_key_wrapped").notNull(),
+    expiresAt: tz("expires_at").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("uploads_facility_idx").on(t.facilityAddress)],
+);
+
+/**
  * Signed reports, sealed with the study's data key. Their canonical hash is
  * what the reader puts onchain with `submit_report`, so the facility can
  * check the text it reads is the text the reader signed.
