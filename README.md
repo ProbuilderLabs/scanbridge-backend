@@ -56,6 +56,9 @@ sign their own contract calls in their own wallets.
   effect at once.
 - Study uploads checked by content (DICOM, JPEG, PNG, PDF), up to 50 files,
   each file sealed with AES-256-GCM under its own study key.
+- Resumable uploads over the tus protocol, so a dropped connection on a
+  phone or a weak hospital line picks up from the last chunk instead of
+  starting again.
 - A canonical study hash the facility puts onchain, so both sides can prove
   exactly which files were read.
 - Only the facility and the reader holding the case can open its files, and
@@ -205,7 +208,11 @@ Generate your own secrets; never reuse them across environments or commit
 | GET    | `/v1/me`                           | the signed in account and its onchain records               |
 | GET    | `/v1/me/offers`                    | the reader's live offers with brief and report window       |
 | GET    | `/v1/me/critical`                  | the facility's critical findings not yet acknowledged       |
-| POST   | `/v1/studies`                      | multipart upload: `modality`, `file`, `region`, `question`  |
+| POST   | `/v1/uploads`                      | start a resumable upload of one file (tus, `Upload-Length`) |
+| HEAD   | `/v1/uploads/:id`                  | the offset to resume from                                   |
+| PATCH  | `/v1/uploads/:id`                  | the next chunk, at most 8 MiB, at `Upload-Offset`           |
+| DELETE | `/v1/uploads/:id`                  | cancel an upload and drop its chunks                        |
+| POST   | `/v1/studies`                      | multipart files, or JSON with the ids of finished uploads   |
 | POST   | `/v1/studies/:id/case`             | link a study to the case opened for it                      |
 | GET    | `/v1/studies/:id`                  | manifest and brief, for the facility or the case's reader   |
 | GET    | `/v1/studies/:id/files/:n`         | one decrypted file, same rule                               |
@@ -214,8 +221,8 @@ Generate your own secrets; never reuse them across environments or commit
 | GET    | `/v1/cases/:id/report`             | the report, checked against the hash onchain                |
 | POST   | `/v1/cases/:id/report/acknowledge` | the facility confirms it acted on a critical finding        |
 
-Routes under `/v1/me`, `/v1/studies` and the `/v1/cases/:id` study and report
-routes need `Authorization: Bearer <token>`. Amounts and case ids are strings,
+Routes under `/v1/me`, `/v1/uploads`, `/v1/studies` and the `/v1/cases/:id`
+study and report routes need `Authorization: Bearer <token>`. Amounts and case ids are strings,
 since they do not fit in a JavaScript number.
 
 ### Signing in
