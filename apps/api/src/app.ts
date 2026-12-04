@@ -4,12 +4,14 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { Logger } from "pino";
 import type { Intake } from "./intake/service.ts";
+import type { Uploads } from "./intake/uploads.ts";
 import type { Reports } from "./reports/service.ts";
 import { type AuthDeps, authRoutes } from "./routes/auth.ts";
 import { chainRoutes } from "./routes/chain.ts";
 import { readerRoutes } from "./routes/reader.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { studyRoutes } from "./routes/studies.ts";
+import { uploadRoutes } from "./routes/uploads.ts";
 
 /** A readiness check returns true when the dependency is usable. */
 export type ReadinessCheck = () => Promise<boolean>;
@@ -22,6 +24,8 @@ export interface AppDeps {
   /** Projections database. Without it only health and catalog are served. */
   db?: Db;
   intake?: Intake;
+  /** Resumable (tus) uploads that become studies. */
+  uploads?: Uploads;
   reports?: Reports;
   /** Wallet sign in. Without it no route that needs an account is served. */
   auth?: AuthDeps;
@@ -48,6 +52,7 @@ export function createApp({
   checkTimeoutMs = 2_000,
   db,
   intake,
+  uploads,
   reports,
   auth,
   corsOrigins = [],
@@ -59,8 +64,21 @@ export function createApp({
       "/v1/*",
       cors({
         origin: [...corsOrigins],
-        allowHeaders: ["Authorization", "Content-Type"],
-        allowMethods: ["GET", "POST", "PUT"],
+        allowHeaders: [
+          "Authorization",
+          "Content-Type",
+          "Tus-Resumable",
+          "Upload-Length",
+          "Upload-Offset",
+        ],
+        allowMethods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+        exposeHeaders: [
+          "Location",
+          "Tus-Resumable",
+          "Upload-Offset",
+          "Upload-Length",
+          "Upload-Expires",
+        ],
         maxAge: 600,
       }),
     );
@@ -85,6 +103,7 @@ export function createApp({
   if (db) app.route("/v1", chainRoutes(db));
   if (intake && auth) {
     app.route("/v1", studyRoutes(intake, auth.sessions));
+    if (uploads) app.route("/v1", uploadRoutes(uploads, auth.sessions));
     app.route("/v1", readerRoutes(intake, auth.sessions));
   }
   if (reports && auth) app.route("/v1", reportRoutes(reports, auth.sessions));
