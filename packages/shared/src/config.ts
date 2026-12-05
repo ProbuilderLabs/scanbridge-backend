@@ -23,4 +23,6 @@ export const baseEnvSchema = z.object({
   STELLAR_NETWORK: z.enum(["local", "testnet"]).default("local"),
   STELLAR_RPC_URL: z.url(),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+  /** Most database connections one process opens. Lower it on hosts with a small pooler. */
+  DATABASE_POOL_SIZE: z.coerce.number().int().positive().default(10),
 });

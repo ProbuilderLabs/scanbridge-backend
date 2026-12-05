@@ -29,7 +29,7 @@ const invoker = createInvoker({
   signer,
   allowHttp: env.STELLAR_RPC_URL.startsWith("http://"),
 });
-const { db, close } = createDb(env.DATABASE_URL);
+const { db, close } = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_SIZE });
 const agents = createAgents({ keeperMs: env.KEEPER_INTERVAL_MS, routerMs: env.ROUTER_INTERVAL_MS });
 
 for (const agent of agents) {
