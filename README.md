@@ -13,12 +13,14 @@ escrow and instant USDC payouts on Stellar.
 | Repo                                                                           | What it holds                                    |
 | ------------------------------------------------------------------------------ | ------------------------------------------------ |
 | [scanbridge-contracts](https://github.com/ProbuilderLabs/scanbridge-contracts) | Registry and case escrow contracts (Soroban)     |
-| **scanbridge-backend** (this repo)                                             | API, indexer, keeper and router agents           |
+| **scanbridge-backend** (this repo)                                             | API, indexer and the agents that run the network |
 | [scanbridge-frontend](https://github.com/ProbuilderLabs/scanbridge-frontend)   | Facility portal, reader workstation, public site |
 
 ## Contents
 
+- [Why ScanBridge](#why-scanbridge)
 - [What this repo does](#what-this-repo-does)
+- [Agents](#agents)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Tech stack](#tech-stack)
@@ -34,6 +36,23 @@ escrow and instant USDC payouts on Stellar.
 - [Security](#security)
 - [License](#license)
 
+## Why ScanBridge
+
+Hospitals and diagnostic centres across Nigeria and the rest of Africa now
+own X-ray, ECG and ultrasound machines, but the specialists who read the
+results are scarce, and many have moved abroad. A chest X-ray can wait days
+for a report while the patient waits too. Thousands of radiologists and
+cardiologists abroad could read it in minutes, but a facility has no way to
+know who is qualified, no guarantee the work gets done, and no cheap way to
+pay a few dollars across a border.
+
+ScanBridge connects the two. A facility sends a deidentified scan and pays a
+fee into escrow. A verified specialist claims it, reads it and signs a
+report. The contract pays the specialist in USDC seconds after the report is
+accepted, and refunds the facility if nobody reads it in time. The
+[contracts](https://github.com/ProbuilderLabs/scanbridge-contracts) hold the
+money and the rules; this repo is everything that makes it work day to day.
+
 ## What this repo does
 
 The contracts hold the money and the truth about every case. This repo makes
@@ -43,11 +62,34 @@ that fast and usable:
   reads of cases, readers, offers, earnings and network figures.
 - **Indexer**: follows contract events through Stellar RPC and keeps Postgres
   projections in step, so pages load without querying the chain.
-- **Agents**: the router shortlists the best eligible specialists for each
-  case, and the keeper enforces deadlines onchain when nobody else has.
+- **Agents**: small services that keep cases moving without anyone at a
+  desk: they pick who gets offered each case and make sure no deadline is
+  missed. See [Agents](#agents).
 
 The backend never holds facility funds or user keys. Facilities and readers
 sign their own contract calls in their own wallets.
+
+## Agents
+
+A case should not stall because nobody was watching at 3 a.m. The agents run
+in `apps/agents`, read the Postgres projections the indexer keeps, and act
+onchain with one agent wallet. That wallet holds only the `router` role on
+the cases contract: it can shortlist readers and call the public deadline
+functions, but it can never claim a case, move escrow to itself or change a
+report. Every decision is written to the `agent_actions` table with what the
+agent saw, what it did, why, and the transaction, so any routing or deadline
+call can be audited later.
+
+| Agent      | Runs           | What it does                                                                                                                                                                                                                                                                                                                                                                            | Status      |
+| ---------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| **Router** | every 15 s     | Ranks the readers verified for the case's modality and jurisdiction and offers it to the best ones first. The score is open: reliability 40%, report quality 30%, current load 20%, local daytime 10%. Routine cases go to one reader at a time, urgent to two, STAT to three. An unanswered offer expires after 15 minutes and the next readers get it, never past the claim deadline. | Live        |
+| **Keeper** | every minute   | Calls `expire_open` to refund an unclaimed case, `expire_claim` to reopen one a reader sat on, and `finalize` to pay the reader when the facility's review window ends. Anyone may call these, so funds are never trapped if ScanBridge is down; the keeper just makes sure someone does.                                                                                               | Live        |
+| **QA**     | on each report | Checks a report against its template (required sections, ECG intervals in range) and pages the facility on a critical finding until someone confirms they acted. Critical finding alerts and acknowledgement already work through the API today.                                                                                                                                        | Milestone 3 |
+
+Intake is deliberately not an agent: it runs inside the upload request,
+because the facility signs `open_case` itself. Start the agents with
+`pnpm --filter @scanbridge/agents dev`; `ROUTER_INTERVAL_MS` and
+`KEEPER_INTERVAL_MS` change how often they run.
 
 ## Features
 
