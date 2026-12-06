@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { assertSafeKey, type BlobStore } from "./blob-store.ts";
 import { createFsStore } from "./fs-store.ts";
 import { createS3Store } from "./s3-store.ts";
@@ -67,5 +67,52 @@ describe.skipIf(!s3)("s3 store", () => {
     });
     await store.ensureBucket();
     return store;
+  });
+});
+
+describe("s3 store requests", () => {
+  const calls: { method: string; url: string; auth: string }[] = [];
+  const stub = (headStatus: number) =>
+    vi.stubGlobal("fetch", async (input: Request) => {
+      calls.push({
+        method: input.method,
+        url: input.url,
+        auth: input.headers.get("authorization") ?? "",
+      });
+      return new Response(null, { status: input.method === "HEAD" ? headStatus : 200 });
+    });
+  const store = () =>
+    createS3Store({
+      endpoint: "https://ref.storage.supabase.co/storage/v1/s3/",
+      bucket: "studies",
+      accessKeyId: "key",
+      secretAccessKey: "secret",
+      region: "eu-west-2",
+    });
+
+  afterEach(() => {
+    calls.length = 0;
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves an existing bucket alone", async () => {
+    stub(200);
+    await store().ensureBucket();
+    expect(calls.map((c) => c.method)).toEqual(["HEAD"]);
+  });
+
+  it("creates a missing bucket", async () => {
+    stub(404);
+    await store().ensureBucket();
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ["HEAD", "https://ref.storage.supabase.co/storage/v1/s3/studies"],
+      ["PUT", "https://ref.storage.supabase.co/storage/v1/s3/studies"],
+    ]);
+  });
+
+  it("signs for the given region", async () => {
+    stub(200);
+    await store().ensureBucket();
+    expect(calls[0]?.auth).toContain("/eu-west-2/s3/aws4_request");
   });
 });
