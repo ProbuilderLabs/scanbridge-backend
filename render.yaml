@@ -1,0 +1,49 @@
+# Render Blueprint: the API, agents and indexer as one free web service.
+# Values marked sync: false are asked for when the Blueprint is created.
+# DEPLOY.md walks through every one of them.
+services:
+  - type: web
+    name: scanbridge-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npx --yes pnpm@10.26.2 install --frozen-lockfile
+    startCommand: node apps/service/src/index.ts
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "26"
+      - key: STELLAR_NETWORK
+        value: testnet
+      - key: STELLAR_RPC_URL
+        value: https://soroban-testnet.stellar.org
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_SIZE
+        value: "4"
+      - key: MASTER_KEY
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_BUCKET
+        value: scanbridge-studies
+      - key: AUTH_SIGNING_SECRET
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: AUTH_HOME_DOMAIN
+        sync: false
+      - key: AUTH_WEB_DOMAIN
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: AGENT_SECRET_KEY
+        sync: false
+      - key: LOG_LEVEL
+        value: info
