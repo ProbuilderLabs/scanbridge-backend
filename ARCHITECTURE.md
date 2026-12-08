@@ -18,8 +18,8 @@ flowchart LR
 
 ## A case, end to end
 
-1. The facility's browser deidentifies the study and posts it to
-   `POST /v1/studies`. The API checks file types and limits, seals every file
+1. The facility signs in with its wallet (SEP-10), then its browser
+   deidentifies the study and posts it to `POST /v1/studies`. The API checks file types and limits, seals every file
    with a fresh data key and returns the study hash.
 2. The facility's own wallet calls `open_case` with that hash, which moves the
    price into escrow. The backend never holds facility funds or keys.
@@ -27,7 +27,10 @@ flowchart LR
    from the contract and links it only if the facility and hash match.
 4. The indexer sees `case_opened` and projects the case into Postgres.
 5. The router ranks eligible readers and sends an `offer` onchain.
-6. A reader claims, reports and is paid by the contract. The keeper calls the
+6. A reader claims onchain, then opens the files through
+   `GET /v1/studies/:id/files/:n`, which only answers the reader holding the
+   case while it is claimed, reported or disputed.
+7. The reader reports and is paid by the contract. The keeper calls the
    public deadline functions when nobody else has.
 
 ## Principles

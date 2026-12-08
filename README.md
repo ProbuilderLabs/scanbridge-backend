@@ -14,11 +14,9 @@ escrow and instant payouts on Stellar.
 
 Milestone 2, running against the testnet contracts: the indexer projects
 contract events into Postgres, the keeper and router agents act on deadlines
-and offers, the API serves cases, readers and offers and accepts sealed study
-uploads.
-
-Upload and linking routes trust the facility address in the request until
-wallet sign in lands. Do not expose them publicly before then.
+and offers, and the API serves cases, readers and offers. Facilities and
+readers sign in with their Stellar wallet, facilities upload sealed studies,
+and the reader holding a case can open its files.
 
 ## Layout
 
@@ -46,8 +44,27 @@ packages/
 | GET    | `/v1/readers/:address`        | reader record and track record                   |
 | GET    | `/v1/readers/:address/offers` | live offers for a reader                         |
 | GET    | `/v1/facilities/:address`     | facility record                                  |
-| POST   | `/v1/studies`                 | multipart upload: `facility`, `modality`, `file` |
+| GET    | `/v1/auth?account=G...`       | sign in challenge (SEP-10)                       |
+| POST   | `/v1/auth`                    | signed challenge in, session token out           |
+| GET    | `/v1/me`                      | the signed in account and its onchain records    |
+| POST   | `/v1/studies`                 | multipart upload: `modality`, `file`             |
 | POST   | `/v1/studies/:id/case`        | link a study to the case opened for it           |
+| GET    | `/v1/studies/:id`             | manifest, for the facility or the case's reader  |
+| GET    | `/v1/studies/:id/files/:n`    | one decrypted file, same rule                    |
+
+Routes under `/v1/me` and `/v1/studies` need `Authorization: Bearer <token>`.
+
+### Signing in
+
+1. `GET /v1/auth?account=G...` returns `transaction`, a challenge the server
+   has signed, and `network_passphrase`.
+2. The wallet signs it (for example with Freighter's `signTransaction`).
+3. `POST /v1/auth` with `{ "transaction": "<signed xdr>" }` returns a token
+   that lasts `SESSION_TTL_SECONDS` (8 hours by default).
+
+The token only proves who the caller is. What they may do is looked up on
+every request from the onchain records, so a suspension applies at once. Only
+the account's master key can sign in for now; multisig accounts come later.
 
 Amounts and case ids are returned as strings, since they do not fit in a
 JavaScript number.
