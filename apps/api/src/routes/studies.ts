@@ -3,17 +3,17 @@
  * text before sending (plan section 7.3); this route checks what arrives,
  * seals it and returns the hash the facility puts onchain.
  *
- * Reading studies back is not exposed until sign in exists, so that only the
- * reader holding the case can fetch it.
+ * Every route needs a signed in facility; the facility is the session's
+ * account, never a field the client sends.
  */
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { type AuthEnv, requireAccount, type Sessions } from "../auth/session.ts";
 import { IntakeError, LIMITS } from "../intake/manifest.ts";
 import { type Intake, LinkError, type LinkFailure } from "../intake/service.ts";
 
 const form = z.object({
-  facility: z.string().regex(/^[GC][A-Z2-7]{55}$/, "facility must be a Stellar address"),
   modality: z.coerce.number().int().positive(),
 });
 
@@ -33,8 +33,10 @@ const LINK_STATUS: Record<LinkFailure, 404 | 409 | 422> = {
 /** Whole request cap; per file limits are checked by the manifest. */
 export const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
 
-export function studyRoutes(intake: Intake) {
-  const app = new Hono();
+export function studyRoutes(intake: Intake, sessions: Sessions) {
+  const app = new Hono<AuthEnv>();
+  app.use("/studies/*", requireAccount(sessions));
+  app.use("/studies", requireAccount(sessions));
 
   app.post(
     "/studies",
@@ -61,7 +63,7 @@ export function studyRoutes(intake: Intake) {
       const files = await Promise.all(list.map(async (f) => new Uint8Array(await f.arrayBuffer())));
 
       try {
-        const result = await intake.ingest(fields.data.facility, fields.data.modality, files);
+        const result = await intake.ingest(c.get("account"), fields.data.modality, files);
         return c.json(
           {
             studyId: result.studyId,
@@ -88,7 +90,7 @@ export function studyRoutes(intake: Intake) {
       return c.json({ error: "invalid_request", issues: ["need a study id and a caseId"] }, 400);
     }
     try {
-      const result = await intake.link(id.data, body.data.caseId);
+      const result = await intake.link(c.get("account"), id.data, body.data.caseId);
       return c.json({ studyId: result.studyId, caseId: result.caseId.toString() }, 200);
     } catch (error) {
       if (error instanceof LinkError) {
