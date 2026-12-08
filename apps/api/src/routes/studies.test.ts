@@ -5,6 +5,7 @@ import { type Intake, LinkError } from "../intake/service.ts";
 import { studyRoutes } from "./studies.ts";
 
 const FACILITY = `G${"A".repeat(55)}`;
+const VIEWABLE = "6c1f2e7a-93b4-4d0e-8f5a-2b7c9d1e3f40";
 const sessions = createSessions({ secret: "k".repeat(32), issuer: "t", ttlSeconds: 600 });
 let token = "";
 beforeAll(async () => {
@@ -36,8 +37,21 @@ function fakeIntake(seen: { facility: string; modality: number; files: number }[
       if (caseId === 8n) throw new LinkError("conflict", "case is linked to another study");
       return { studyId, caseId, linked: true };
     },
-    viewable: async () => null,
-    readFile: async () => null,
+    async viewable(account, studyId) {
+      if (account !== FACILITY || studyId !== VIEWABLE) return null;
+      return {
+        studyId,
+        role: "facility" as const,
+        caseId: 3n,
+        studyHash: "cd".repeat(32),
+        manifest: {
+          version: 1,
+          modality: 1,
+          files: [{ index: 0, kind: "png", bytes: 3, sha256: "" }],
+        },
+      };
+    },
+    readFile: async (_id, index) => (index === 0 ? Uint8Array.from([1, 2, 3]) : null),
   };
 }
 
@@ -105,6 +119,32 @@ describe("POST /studies/:id/case", () => {
   });
 });
 
+describe("GET /studies/:id", () => {
+  const get = (path: string) => routes(fakeIntake([])).request(`http://x${path}`, authed());
+
+  it("serves the manifest to whoever may view it", async () => {
+    const res = await get(`/studies/${VIEWABLE}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toMatchObject({ role: "facility", caseId: "3" });
+  });
+
+  it("serves file bytes with the sniffed type", async () => {
+    const res = await get(`/studies/${VIEWABLE}/files/0`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(Uint8Array.from([1, 2, 3]));
+  });
+
+  it("answers 404 for studies and files out of reach", async () => {
+    expect((await get("/studies/0b6f5d8e-2f43-4c8a-9a51-3f7f0d1c2b9a")).status).toBe(404);
+    expect((await get(`/studies/${VIEWABLE}/files/4`)).status).toBe(404);
+    expect((await get("/studies/nope/files/0")).status).toBe(400);
+    expect((await get(`/studies/${VIEWABLE}/files/-1`)).status).toBe(400);
+  });
+});
+
 describe("study routes without sign in", () => {
   it("answer 401 and never reach intake", async () => {
     const seen: { facility: string; modality: number; files: number }[] = [];
@@ -117,6 +157,7 @@ describe("study routes without sign in", () => {
       body: "{}",
     });
     expect(link.status).toBe(401);
+    expect((await app.request(`http://x/studies/${VIEWABLE}/files/0`)).status).toBe(401);
     expect(seen).toEqual([]);
   });
 
