@@ -59,6 +59,9 @@ importers:
       '@scanbridge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@scanbridge/stellar':
+        specifier: workspace:*
+        version: link:../../packages/stellar
       '@scanbridge/storage':
         specifier: workspace:*
         version: link:../../packages/storage

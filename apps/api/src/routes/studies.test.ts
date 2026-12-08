@@ -18,6 +18,7 @@ function fakeIntake(seen: { facility: string; modality: number; files: number }[
         duplicate: modality === 2,
       };
     },
+    link: async () => ({ studyId: "id-1", caseId: 1n, linked: true }),
     readFile: async () => null,
   };
 }

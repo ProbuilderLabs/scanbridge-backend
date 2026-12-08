@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { type Db, schema } from "@scanbridge/db";
 import { freshTestDb, TEST_DATABASE_URL } from "@scanbridge/db/testing";
 import { Modality } from "@scanbridge/shared";
+import type { OnchainCase } from "@scanbridge/stellar";
 import { createFsStore } from "@scanbridge/storage";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IntakeError } from "./manifest.ts";
-import { createIntake, type Intake } from "./service.ts";
+import { createIntake, type Intake, LinkError } from "./service.ts";
 
 const FACILITY = "GACTIVEFACILITY";
 const PENDING = "GPENDINGFACILITY";
@@ -19,12 +21,18 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
   let db: Db;
   let dir: string;
   let intake: Intake;
+  const onchain = new Map<bigint, OnchainCase>();
 
   beforeAll(async () => {
     handle = await freshTestDb(TEST_DATABASE_URL as string);
     db = handle.db;
     dir = await mkdtemp(join(tmpdir(), "scanbridge-intake-"));
-    intake = createIntake({ db, store: createFsStore(dir), masterKey: randomBytes(32) });
+    intake = createIntake({
+      db,
+      store: createFsStore(dir),
+      masterKey: randomBytes(32),
+      cases: { getCase: async (id) => onchain.get(id) ?? null },
+    });
     await db.insert(schema.facilities).values([
       { accountAddress: FACILITY, country: "NG", status: "Active", registeredAt: new Date() },
       { accountAddress: PENDING, country: "NG", status: "Pending", registeredAt: new Date() },
@@ -72,5 +80,35 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
   it("only accepts uploads from verified facilities", async () => {
     await expect(intake.ingest(PENDING, Modality.XRAY, [jpeg(4)])).rejects.toThrow(IntakeError);
     await expect(intake.ingest("GUNKNOWN", Modality.XRAY, [jpeg(4)])).rejects.toThrow(/verified/);
+  });
+
+  it("links a study to the case opened for it", async () => {
+    const { studyId, studyHash } = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(20)]);
+    const other = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(21)]);
+    const base = { facility: FACILITY, modality: Modality.XRAY, status: "Open", price: 1n };
+    onchain.set(10n, { ...base, studyHash });
+    onchain.set(11n, { ...base, studyHash: other.studyHash });
+    onchain.set(12n, { ...base, studyHash, facility: PENDING });
+
+    const reason = (p: Promise<unknown>) =>
+      p.then(
+        () => "ok",
+        (e: unknown) => (e instanceof LinkError ? e.reason : String(e)),
+      );
+    expect(await reason(intake.link(studyId, 11n))).toBe("mismatch");
+    expect(await reason(intake.link(studyId, 12n))).toBe("mismatch");
+    expect(await reason(intake.link(studyId, 99n))).toBe("case_not_found");
+    expect(await reason(intake.link(crypto.randomUUID(), 10n))).toBe("study_not_found");
+
+    expect(await intake.link(studyId, 10n)).toEqual({ studyId, caseId: 10n, linked: true });
+    expect(await intake.link(studyId, 10n)).toMatchObject({ linked: false });
+    expect(await reason(intake.link(studyId, 11n))).toBe("conflict");
+    expect(await reason(intake.link(other.studyId, 10n))).toBe("mismatch");
+
+    const [row] = await db
+      .select({ caseId: schema.studies.caseId })
+      .from(schema.studies)
+      .where(eq(schema.studies.id, studyId));
+    expect(row?.caseId).toBe(10n);
   });
 });
