@@ -26,6 +26,16 @@ export const apiEnvSchema = baseEnvSchema.extend({
   /** Domain of the service and of this API, bound into every challenge. */
   AUTH_HOME_DOMAIN: z.string().default("localhost"),
   AUTH_WEB_DOMAIN: z.string().default("localhost"),
+  /** Comma separated browser origins allowed to call the API. */
+  CORS_ORIGINS: z
+    .string()
+    .default("http://localhost:3000")
+    .transform((s) =>
+      s
+        .split(",")
+        .map((o) => o.trim())
+        .filter(Boolean),
+    ),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

@@ -1,6 +1,7 @@
 import type { Db } from "@scanbridge/db";
 import { MODALITIES, URGENCIES } from "@scanbridge/shared";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import type { Logger } from "pino";
 import type { Intake } from "./intake/service.ts";
 import { type AuthDeps, authRoutes } from "./routes/auth.ts";
@@ -20,6 +21,8 @@ export interface AppDeps {
   intake?: Intake;
   /** Wallet sign in. Without it no route that needs an account is served. */
   auth?: AuthDeps;
+  /** Browser origins allowed to call the API, e.g. the frontend. */
+  corsOrigins?: readonly string[];
 }
 
 async function runCheck(check: ReadinessCheck, timeoutMs: number): Promise<boolean> {
@@ -42,8 +45,21 @@ export function createApp({
   db,
   intake,
   auth,
+  corsOrigins = [],
 }: AppDeps) {
   const app = new Hono();
+
+  if (corsOrigins.length > 0) {
+    app.use(
+      "/v1/*",
+      cors({
+        origin: [...corsOrigins],
+        allowHeaders: ["Authorization", "Content-Type"],
+        allowMethods: ["GET", "POST"],
+        maxAge: 600,
+      }),
+    );
+  }
 
   app.get("/healthz", (c) => c.json({ status: "ok", version }));
 

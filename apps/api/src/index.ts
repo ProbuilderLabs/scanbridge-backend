@@ -87,6 +87,7 @@ const app = createApp({
   db,
   intake,
   auth,
+  corsOrigins: env.CORS_ORIGINS,
   checks: { stellarRpc: rpcHealthy, database: dbHealthy },
 });
 
