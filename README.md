@@ -225,62 +225,80 @@ with Postgres and storage on Supabase, using [render.yaml](render.yaml).
 All settings come from `.env` and are validated at start up.
 [.env.example](.env.example) lists every one with a comment.
 
-| Variable                                                               | Used by      | Purpose                                                         |
-| ---------------------------------------------------------------------- | ------------ | --------------------------------------------------------------- |
-| `STELLAR_NETWORK`, `STELLAR_RPC_URL`                                   | all          | `local` or `testnet`, and the RPC endpoint                      |
-| `REGISTRY_CONTRACT_ID`, `CASES_CONTRACT_ID`                            | all          | Needed on a local network; testnet uses the recorded deployment |
-| `DATABASE_URL`                                                         | all          | Postgres connection                                             |
-| `DATABASE_POOL_SIZE`                                                   | all          | Most connections per process, 10 by default                     |
-| `MASTER_KEY`                                                           | api          | 32 random bytes, base64; wraps every study key                  |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api          | Object store; leave the endpoint empty to use `STORAGE_DIR`     |
-| `S3_REGION`                                                            | api          | Signing region: `auto`, or the project's region on Supabase     |
-| `AUTH_SIGNING_SECRET`                                                  | api          | Key that signs SEP-10 challenges; needs no funds                |
-| `SESSION_SECRET`, `SESSION_TTL_SECONDS`                                | api          | Session token signing and lifetime (8 hours by default)         |
-| `AUTH_HOME_DOMAIN`, `AUTH_WEB_DOMAIN`, `CORS_ORIGINS`                  | api          | Sign in domains and allowed frontend origins                    |
-| `API_PORT`, `INDEXER_PORT`                                             | api, indexer | 8787 and 8788 by default                                        |
-| `INDEXER_POLL_MS`, `INDEXER_START_LEDGER`                              | indexer      | Polling interval and where to start without a cursor            |
-| `KEEPER_INTERVAL_MS`, `ROUTER_INTERVAL_MS`                             | agents       | One minute and 15 seconds by default                            |
-| `AGENT_SECRET_KEY`                                                     | agents       | Testnet or local key with the router role                       |
-| `LOG_LEVEL`                                                            | all          | pino level                                                      |
+| Variable                                                               | Used by      | Purpose                                                              |
+| ---------------------------------------------------------------------- | ------------ | -------------------------------------------------------------------- |
+| `STELLAR_NETWORK`, `STELLAR_RPC_URL`                                   | all          | `local` or `testnet`, and the RPC endpoint                           |
+| `REGISTRY_CONTRACT_ID`, `CASES_CONTRACT_ID`                            | all          | Needed on a local network; testnet uses the recorded deployment      |
+| `DATABASE_URL`                                                         | all          | Postgres connection                                                  |
+| `DATABASE_POOL_SIZE`                                                   | all          | Most connections per process, 10 by default                          |
+| `MASTER_KEY`                                                           | api          | 32 random bytes, base64; wraps every study key                       |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api          | Object store; leave the endpoint empty to use `STORAGE_DIR`          |
+| `S3_REGION`                                                            | api          | Signing region: `auto`, or the project's region on Supabase          |
+| `AUTH_SIGNING_SECRET`                                                  | api          | Key that signs SEP-10 challenges; needs no funds                     |
+| `SESSION_SECRET`, `SESSION_TTL_SECONDS`                                | api          | Session token signing and lifetime (8 hours by default)              |
+| `AUTH_HOME_DOMAIN`, `AUTH_WEB_DOMAIN`, `CORS_ORIGINS`                  | api          | Sign in domains and allowed frontend origins                         |
+| `API_PORT`, `INDEXER_PORT`                                             | api, indexer | 8787 and 8788 by default                                             |
+| `INDEXER_POLL_MS`, `INDEXER_START_LEDGER`                              | indexer      | Polling interval and where to start without a cursor                 |
+| `KEEPER_INTERVAL_MS`, `ROUTER_INTERVAL_MS`                             | agents       | One minute and 15 seconds by default                                 |
+| `AGENT_SECRET_KEY`                                                     | agents       | Testnet or local key with the router role                            |
+| `DEMO_VERIFIER_SECRET`                                                 | api          | Testnet demo only: key with the verifier role that approves sign ups |
+| `LOG_LEVEL`                                                            | all          | pino level                                                           |
 
 Generate your own secrets; never reuse them across environments or commit
 `.env`.
 
 ## API
 
-| Method | Path                               | What it does                                                |
-| ------ | ---------------------------------- | ----------------------------------------------------------- |
-| GET    | `/healthz`, `/readyz`              | liveness, and readiness of RPC and database                 |
-| GET    | `/v1/catalog`                      | modalities, urgencies, statuses                             |
-| GET    | `/v1/cases`                        | list by `status` (comma list), `facility`, `reader`, paging |
-| GET    | `/v1/cases/:id`                    | one case with its current shortlist                         |
-| GET    | `/v1/readers/:address`             | reader record and track record                              |
-| GET    | `/v1/readers/:address/offers`      | live offers for a reader                                    |
-| GET    | `/v1/readers/:address/earnings`    | paid by month, in escrow, payouts with their transaction    |
-| GET    | `/v1/facilities/:address`          | facility record                                             |
-| GET    | `/v1/facilities/:address/summary`  | case counts per status and USDC still in escrow             |
-| GET    | `/v1/stats`                        | cases read, median turnaround, readers, paid                |
-| GET    | `/v1/auth?account=G...`            | sign in challenge (SEP-10)                                  |
-| POST   | `/v1/auth`                         | signed challenge in, session token out                      |
-| GET    | `/v1/me`                           | the signed in account and its onchain records               |
-| GET    | `/v1/me/offers`                    | the reader's live offers with brief and report window       |
-| GET    | `/v1/me/critical`                  | the facility's critical findings not yet acknowledged       |
-| POST   | `/v1/uploads`                      | start a resumable upload of one file (tus, `Upload-Length`) |
-| HEAD   | `/v1/uploads/:id`                  | the offset to resume from                                   |
-| PATCH  | `/v1/uploads/:id`                  | the next chunk, at most 8 MiB, at `Upload-Offset`           |
-| DELETE | `/v1/uploads/:id`                  | cancel an upload and drop its chunks                        |
-| POST   | `/v1/studies`                      | multipart files, or JSON with the ids of finished uploads   |
-| POST   | `/v1/studies/:id/case`             | link a study to the case opened for it                      |
-| GET    | `/v1/studies/:id`                  | manifest and brief, for the facility or the case's reader   |
-| GET    | `/v1/studies/:id/files/:n`         | one decrypted file, same rule                               |
-| GET    | `/v1/cases/:id/study`              | the study behind a case, same rule                          |
-| PUT    | `/v1/cases/:id/report`             | the reader saves the signed report and gets its hash        |
-| GET    | `/v1/cases/:id/report`             | the report, checked against the hash onchain                |
-| POST   | `/v1/cases/:id/report/acknowledge` | the facility confirms it acted on a critical finding        |
+| Method | Path                               | What it does                                                   |
+| ------ | ---------------------------------- | -------------------------------------------------------------- |
+| GET    | `/healthz`, `/readyz`              | liveness, and readiness of RPC and database                    |
+| GET    | `/v1/catalog`                      | modalities, urgencies, statuses                                |
+| GET    | `/v1/cases`                        | list by `status` (comma list), `facility`, `reader`, paging    |
+| GET    | `/v1/cases/:id`                    | one case with its current shortlist                            |
+| GET    | `/v1/readers/:address`             | reader record and track record                                 |
+| GET    | `/v1/readers/:address/offers`      | live offers for a reader                                       |
+| GET    | `/v1/readers/:address/earnings`    | paid by month, in escrow, payouts with their transaction       |
+| GET    | `/v1/facilities/:address`          | facility record                                                |
+| GET    | `/v1/facilities/:address/summary`  | case counts per status and USDC still in escrow                |
+| GET    | `/v1/stats`                        | cases read, median turnaround, readers, paid                   |
+| GET    | `/v1/auth?account=G...`            | sign in challenge (SEP-10)                                     |
+| POST   | `/v1/auth`                         | signed challenge in, session token out                         |
+| GET    | `/v1/me`                           | the signed in account and its onchain records                  |
+| GET    | `/v1/me/offers`                    | the reader's live offers with brief and report window          |
+| GET    | `/v1/me/critical`                  | the facility's critical findings not yet acknowledged          |
+| GET    | `/v1/onboarding`                   | whether new records are approved straight away (`autoApprove`) |
+| POST   | `/v1/onboarding`                   | the profile of a wallet that just registered itself            |
+| POST   | `/v1/uploads`                      | start a resumable upload of one file (tus, `Upload-Length`)    |
+| HEAD   | `/v1/uploads/:id`                  | the offset to resume from                                      |
+| PATCH  | `/v1/uploads/:id`                  | the next chunk, at most 8 MiB, at `Upload-Offset`              |
+| DELETE | `/v1/uploads/:id`                  | cancel an upload and drop its chunks                           |
+| POST   | `/v1/studies`                      | multipart files, or JSON with the ids of finished uploads      |
+| POST   | `/v1/studies/:id/case`             | link a study to the case opened for it                         |
+| GET    | `/v1/studies/:id`                  | manifest and brief, for the facility or the case's reader      |
+| GET    | `/v1/studies/:id/files/:n`         | one decrypted file, same rule                                  |
+| GET    | `/v1/cases/:id/study`              | the study behind a case, same rule                             |
+| PUT    | `/v1/cases/:id/report`             | the reader saves the signed report and gets its hash           |
+| GET    | `/v1/cases/:id/report`             | the report, checked against the hash onchain                   |
+| POST   | `/v1/cases/:id/report/acknowledge` | the facility confirms it acted on a critical finding           |
 
-Routes under `/v1/me`, `/v1/uploads`, `/v1/studies` and the `/v1/cases/:id`
-study and report routes need `Authorization: Bearer <token>`. Amounts and case ids are strings,
+Routes under `/v1/me`, `/v1/uploads`, `/v1/studies`, `POST /v1/onboarding` and
+the `/v1/cases/:id` study and report routes need `Authorization: Bearer <token>`. Amounts and case ids are strings,
 since they do not fit in a JavaScript number.
+
+### Signing up
+
+A new wallet registers itself with `register_facility` or `register_reader`,
+passing the sha256 of its profile in canonical JSON as `profile_hash`. It then
+signs in and sends the same profile to `POST /v1/onboarding`:
+
+- Facility: `{ "role": "facility", "name", "country" }`
+- Specialist: `{ "role": "reader", "displayName", "country", "licenceNumber", "modalities", "timezone" }`
+
+The API checks the profile hashes to the onchain record and saves the name and
+time zone; the licence number is never stored. It answers 409 when there is no
+record yet and 422 when the profile does not match. With `DEMO_VERIFIER_SECRET`
+set (testnet only) the API then approves the record itself; otherwise it stays
+Pending for a verifier.
 
 ### Signing in
 
