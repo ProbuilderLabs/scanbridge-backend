@@ -1,7 +1,7 @@
 import { baseEnvSchema, loadEnv } from "@scanbridge/shared";
+import { createRpcClient } from "@scanbridge/stellar";
 import { pino } from "pino";
 import { z } from "zod";
-import { createRpcClient } from "./rpc.ts";
 
 const env = loadEnv(
   baseEnvSchema.extend({
