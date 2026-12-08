@@ -15,11 +15,13 @@ const STATUS: Record<ReportFailure, 403 | 404 | 409 | 422> = {
   locked: 409,
   no_study: 409,
   mismatch: 422,
+  not_critical: 409,
 };
 
 export function reportRoutes(reports: Reports, sessions: Sessions) {
   const app = new Hono<AuthEnv>();
   app.use("/cases/:id/report", requireAccount(sessions));
+  app.use("/cases/:id/report/*", requireAccount(sessions));
 
   /** The reader stores the report and gets the hash to sign onchain. */
   app.put("/cases/:id/report", async (c) => {
@@ -48,6 +50,20 @@ export function reportRoutes(reports: Reports, sessions: Sessions) {
     if (!found) return c.json({ error: "not_found" }, 404);
     c.header("Cache-Control", "no-store");
     return c.json(found);
+  });
+
+  /** The facility confirms it has acted on a critical finding. */
+  app.post("/cases/:id/report/acknowledge", async (c) => {
+    const id = caseId.safeParse(c.req.param("id"));
+    if (!id.success) return c.json({ error: "invalid_request" }, 400);
+    try {
+      return c.json(await reports.acknowledge(c.get("account"), id.data));
+    } catch (error) {
+      if (error instanceof ReportError) {
+        return c.json({ error: error.reason, reason: error.message }, STATUS[error.reason]);
+      }
+      throw error;
+    }
   });
 
   return app;

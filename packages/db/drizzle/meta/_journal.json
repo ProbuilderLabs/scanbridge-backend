@@ -22,6 +22,13 @@
       "when": 1796713381390,
       "tag": "0002_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796714854642,
+      "tag": "0003_critical_acknowledgement",
+      "breakpoints": true
     }
   ]
 }

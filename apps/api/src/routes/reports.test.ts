@@ -21,6 +21,10 @@ function setup(over: Partial<Reports> = {}) {
   const reports: Reports = {
     save: vi.fn(async () => ({ reportHash: "cd".repeat(32) })),
     read: vi.fn(async () => null),
+    acknowledge: vi.fn(async () => ({
+      acknowledgedAt: new Date("2026-12-08T03:00:00.000Z"),
+      acknowledgedBy: READER,
+    })),
     ...over,
   };
   return { reports, app: reportRoutes(reports, sessions) };
@@ -75,5 +79,36 @@ describe("report routes", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect((await app.request("/cases/71/report", await authed())).status).toBe(404);
     expect((await app.request("/cases/70/report")).status).toBe(401);
+  });
+
+  it("records an acknowledgement for the signed in facility", async () => {
+    const { reports, app } = setup();
+    const res = await app.request("/cases/70/report/acknowledge", await authed({ method: "POST" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      acknowledgedAt: "2026-12-08T03:00:00.000Z",
+      acknowledgedBy: READER,
+    });
+    expect(reports.acknowledge).toHaveBeenCalledWith(READER, 70n);
+    expect((await app.request("/cases/70/report/acknowledge", { method: "POST" })).status).toBe(
+      401,
+    );
+  });
+
+  it("refuses to acknowledge a routine report or someone else's case", async () => {
+    const { app } = setup({
+      acknowledge: vi.fn(async (_f, id) => {
+        throw id === 70n
+          ? new ReportError("not_critical", "no critical finding")
+          : new ReportError("not_found", "no report");
+      }),
+    });
+    const post = (id: string) =>
+      authed({ method: "POST" }).then((init) =>
+        app.request(`/cases/${id}/report/acknowledge`, init),
+      );
+    expect((await post("70")).status).toBe(409);
+    expect((await post("71")).status).toBe(404);
+    expect((await post("x")).status).toBe(400);
   });
 });

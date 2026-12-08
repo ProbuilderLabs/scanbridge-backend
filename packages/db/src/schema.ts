@@ -145,6 +145,9 @@ export const reports = pgTable("reports", {
   reportHash: text("report_hash").notNull(),
   bodySealed: text("body_sealed").notNull(),
   critical: boolean("critical").notNull().default(false),
+  /** When the facility confirmed it has acted on a critical finding, and who did. */
+  acknowledgedAt: tz("acknowledged_at"),
+  acknowledgedBy: text("acknowledged_by"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

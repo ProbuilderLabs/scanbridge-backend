@@ -5,7 +5,7 @@
  */
 import { hashCanonical, open, seal, unwrapDataKey } from "@scanbridge/crypto";
 import { type Db, schema } from "@scanbridge/db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 const { cases, reports, studies } = schema;
@@ -34,7 +34,8 @@ export type ReportFailure =
   | "wrong_status"
   | "no_study"
   | "mismatch"
-  | "locked";
+  | "locked"
+  | "not_critical";
 
 export class ReportError extends Error {
   override name = "ReportError";
@@ -132,7 +133,42 @@ export function createReports({ db, masterKey }: { db: Db; masterKey: Uint8Array
         onchainHash: row.onchainHash,
         verified:
           row.onchainHash === stored.reportHash && hashCanonical(report) === stored.reportHash,
+        acknowledgedAt: stored.acknowledgedAt,
+        acknowledgedBy: stored.acknowledgedBy,
       };
+    },
+
+    /**
+     * The facility confirms it has seen and acted on a critical finding.
+     * The first acknowledgement stands; repeating it changes nothing.
+     */
+    async acknowledge(facility: string, caseId: bigint) {
+      const row = await load(caseId);
+      if (!row || row.facility !== facility || !FACILITY_CAN_READ.has(row.status))
+        throw new ReportError("not_found", "no report on this case for you");
+      const ack = {
+        acknowledgedAt: reports.acknowledgedAt,
+        acknowledgedBy: reports.acknowledgedBy,
+      };
+      const [stored] = await db
+        .select({ critical: reports.critical, ...ack })
+        .from(reports)
+        .where(eq(reports.caseId, caseId));
+      if (!stored) throw new ReportError("not_found", "no report on this case for you");
+      if (!stored.critical)
+        throw new ReportError("not_critical", "the report has no critical finding");
+      if (stored.acknowledgedAt)
+        return { acknowledgedAt: stored.acknowledgedAt, acknowledgedBy: stored.acknowledgedBy };
+
+      const [updated] = await db
+        .update(reports)
+        .set({ acknowledgedAt: new Date(), acknowledgedBy: facility })
+        .where(and(eq(reports.caseId, caseId), isNull(reports.acknowledgedAt)))
+        .returning(ack);
+      if (updated) return updated;
+      // Someone acknowledged between the read and the write: theirs stands.
+      const [first] = await db.select(ack).from(reports).where(eq(reports.caseId, caseId));
+      return first as NonNullable<typeof first>;
     },
   };
 }
