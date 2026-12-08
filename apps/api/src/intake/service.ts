@@ -6,7 +6,12 @@ import type { BlobStore } from "@scanbridge/storage";
 import { and, eq, isNull } from "drizzle-orm";
 import { buildManifest, IntakeError, type Manifest } from "./manifest.ts";
 
-const { facilities, studies } = schema;
+const { cases: caseRows, facilities, studies } = schema;
+
+/** Case states in which the reader holding the case may open the study. */
+const READER_CAN_VIEW = new Set(["Claimed", "Reported", "Disputed"]);
+
+export type ViewerRole = "facility" | "reader";
 
 export interface IntakeDeps {
   db: Db;
@@ -120,6 +125,40 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
         .set({ caseId })
         .where(and(eq(studies.id, studyId), isNull(studies.caseId)));
       return { studyId, caseId, linked: true };
+    },
+
+    /**
+     * The study as `account` may see it, or null if they may not. The owning
+     * facility always may; a reader only while they hold the linked case.
+     */
+    async viewable(account: string, studyId: string) {
+      const [row] = await db
+        .select({
+          facility: studies.facilityAddress,
+          caseId: studies.caseId,
+          studyHash: studies.studyHash,
+          manifest: studies.manifest,
+          deletedAt: studies.deletedAt,
+          reader: caseRows.readerAddress,
+          status: caseRows.status,
+        })
+        .from(studies)
+        .leftJoin(caseRows, eq(caseRows.id, studies.caseId))
+        .where(eq(studies.id, studyId));
+      if (!row || row.deletedAt) return null;
+      let role: ViewerRole | null = null;
+      if (row.facility === account) role = "facility";
+      else if (row.reader === account && row.status && READER_CAN_VIEW.has(row.status)) {
+        role = "reader";
+      }
+      if (!role) return null;
+      return {
+        studyId,
+        role,
+        caseId: row.caseId,
+        studyHash: row.studyHash,
+        manifest: row.manifest as Manifest,
+      };
     },
 
     /** Decrypts one file of a study, for the reader's viewer. */

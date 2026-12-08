@@ -79,6 +79,51 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
     expect(again).toMatchObject({ studyId: first.studyId, duplicate: true });
   });
 
+  it("lets the facility and the reader holding the case view a study", async () => {
+    const { studyId, studyHash } = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(40)]);
+    onchain.set(40n, {
+      facility: FACILITY,
+      modality: Modality.XRAY,
+      studyHash,
+      status: "Open",
+      price: 1n,
+    });
+    await intake.link(FACILITY, studyId, 40n);
+    const insertCase = (status: "Open" | "Claimed" | "Paid", reader: string | null) =>
+      db
+        .insert(schema.cases)
+        .values({
+          id: 40n,
+          facilityAddress: FACILITY,
+          readerAddress: reader,
+          modality: Modality.XRAY,
+          jurisdiction: "NG",
+          urgency: "Routine",
+          price: 1n,
+          status,
+          openedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: schema.cases.id,
+          set: { status, readerAddress: reader },
+        });
+    const role = async (account: string) => (await intake.viewable(account, studyId))?.role ?? null;
+
+    await insertCase("Open", null);
+    expect(await role(FACILITY)).toBe("facility");
+    expect(await role("GREADER")).toBeNull();
+
+    await insertCase("Claimed", "GREADER");
+    expect(await role("GREADER")).toBe("reader");
+    expect(await role("GOTHER")).toBeNull();
+    expect(await role(SECOND)).toBeNull();
+    expect((await intake.viewable(FACILITY, studyId))?.manifest.files).toHaveLength(1);
+
+    await insertCase("Paid", "GREADER");
+    expect(await role("GREADER")).toBeNull();
+    expect(await intake.viewable(FACILITY, crypto.randomUUID())).toBeNull();
+  });
+
   it("does not reveal another facility's study", async () => {
     await intake.ingest(FACILITY, Modality.ECG, [jpeg(30)]);
     await expect(intake.ingest(SECOND, Modality.ECG, [jpeg(30)])).rejects.toThrow(
