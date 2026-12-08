@@ -24,6 +24,12 @@ export const apiEnvSchema = baseEnvSchema.extend({
     .int()
     .positive()
     .default(8 * 3600),
+  /**
+   * Testnet demo only: secret seed of an account holding the registry's
+   * verifier role. When set, new facilities and readers are approved as soon
+   * as they register. Leave unset anywhere real people's licences matter.
+   */
+  DEMO_VERIFIER_SECRET: z.string().startsWith("S").optional(),
   /** Domain of the service and of this API, bound into every challenge. */
   AUTH_HOME_DOMAIN: z.string().default("localhost"),
   AUTH_WEB_DOMAIN: z.string().default("localhost"),
