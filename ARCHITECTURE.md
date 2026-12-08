@@ -31,8 +31,13 @@ flowchart LR
 6. A reader claims onchain, then opens the files through
    `GET /v1/studies/:id/files/:n`, which only answers the reader holding the
    case while it is claimed, reported or disputed.
-7. The reader reports and is paid by the contract. The keeper calls the
-   public deadline functions when nobody else has.
+7. The reader saves the report with `PUT /v1/cases/:id/report`, which seals it
+   with the study's key and returns its canonical hash, then signs
+   `submit_report` with that hash. The facility reads it through
+   `GET /v1/cases/:id/report`, which checks the text against the hash onchain.
+8. The facility accepts or disputes, or the review window ends, and the
+   contract pays. The keeper calls the public deadline functions when nobody
+   else has.
 
 ## Principles
 
