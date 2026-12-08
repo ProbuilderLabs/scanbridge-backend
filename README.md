@@ -35,23 +35,24 @@ packages/
 
 ## API
 
-| Method | Path                          | What it does                                     |
-| ------ | ----------------------------- | ------------------------------------------------ |
-| GET    | `/healthz`, `/readyz`         | liveness, and readiness of RPC and database      |
-| GET    | `/v1/catalog`                 | modalities, urgencies, statuses                  |
-| GET    | `/v1/cases`                   | list with `status`, `facility`, `reader`, paging |
-| GET    | `/v1/cases/:id`               | one case with its current shortlist              |
-| GET    | `/v1/readers/:address`        | reader record and track record                   |
-| GET    | `/v1/readers/:address/offers` | live offers for a reader                         |
-| GET    | `/v1/facilities/:address`     | facility record                                  |
-| GET    | `/v1/stats`                   | cases read, median turnaround, readers, paid     |
-| GET    | `/v1/auth?account=G...`       | sign in challenge (SEP-10)                       |
-| POST   | `/v1/auth`                    | signed challenge in, session token out           |
-| GET    | `/v1/me`                      | the signed in account and its onchain records    |
-| POST   | `/v1/studies`                 | multipart upload: `modality`, `file`             |
-| POST   | `/v1/studies/:id/case`        | link a study to the case opened for it           |
-| GET    | `/v1/studies/:id`             | manifest, for the facility or the case's reader  |
-| GET    | `/v1/studies/:id/files/:n`    | one decrypted file, same rule                    |
+| Method | Path                              | What it does                                                |
+| ------ | --------------------------------- | ----------------------------------------------------------- |
+| GET    | `/healthz`, `/readyz`             | liveness, and readiness of RPC and database                 |
+| GET    | `/v1/catalog`                     | modalities, urgencies, statuses                             |
+| GET    | `/v1/cases`                       | list by `status` (comma list), `facility`, `reader`, paging |
+| GET    | `/v1/cases/:id`                   | one case with its current shortlist                         |
+| GET    | `/v1/readers/:address`            | reader record and track record                              |
+| GET    | `/v1/readers/:address/offers`     | live offers for a reader                                    |
+| GET    | `/v1/facilities/:address`         | facility record                                             |
+| GET    | `/v1/facilities/:address/summary` | case counts per status and USDC still in escrow             |
+| GET    | `/v1/stats`                       | cases read, median turnaround, readers, paid                |
+| GET    | `/v1/auth?account=G...`           | sign in challenge (SEP-10)                                  |
+| POST   | `/v1/auth`                        | signed challenge in, session token out                      |
+| GET    | `/v1/me`                          | the signed in account and its onchain records               |
+| POST   | `/v1/studies`                     | multipart upload: `modality`, `file`                        |
+| POST   | `/v1/studies/:id/case`            | link a study to the case opened for it                      |
+| GET    | `/v1/studies/:id`                 | manifest, for the facility or the case's reader             |
+| GET    | `/v1/studies/:id/files/:n`        | one decrypted file, same rule                               |
 
 Routes under `/v1/me` and `/v1/studies` need `Authorization: Bearer <token>`.
 

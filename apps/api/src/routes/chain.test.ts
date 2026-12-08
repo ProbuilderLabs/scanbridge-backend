@@ -85,12 +85,17 @@ describe.skipIf(!TEST_DATABASE_URL)("chain routes", () => {
     const page2 = await get("/v1/cases?limit=2&before=3");
     expect((page2.body.cases as { id: string }[]).map((c) => c.id)).toEqual(["2", "1"]);
 
+    const closed = await get(`/v1/cases?facility=${facility}&status=Paid,Refunded,Split`);
+    expect((closed.body.cases as { id: string }[]).map((c) => c.id)).toEqual(["1"]);
+
     const byReader = await get(`/v1/cases?reader=${reader}`);
     expect((byReader.body.cases as { id: string }[]).map((c) => c.id)).toEqual(["1"]);
   });
 
   it("rejects bad list filters", async () => {
     expect((await get("/v1/cases?status=Lost")).status).toBe(400);
+    expect((await get("/v1/cases?status=Open,Lost")).status).toBe(400);
+    expect((await get("/v1/cases?status=")).status).toBe(400);
     expect((await get("/v1/cases?facility=nope")).status).toBe(400);
     expect((await get("/v1/cases?limit=500")).status).toBe(400);
   });
@@ -110,6 +115,19 @@ describe.skipIf(!TEST_DATABASE_URL)("chain routes", () => {
     });
     expect((await get(`/v1/readers/${other}`)).status).toBe(404);
     expect((await get("/v1/facilities/xyz")).status).toBe(400);
+  });
+
+  it("summarizes a facility's cases and what is still in escrow", async () => {
+    const { status, body } = await get(`/v1/facilities/${facility}/summary`);
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      counts: { Open: 2, Claimed: 0, Reported: 0, Disputed: 0, Paid: 1, Refunded: 0, Split: 0 },
+      held: "1000000000",
+    });
+
+    const empty = await get(`/v1/facilities/${reader}/summary`);
+    expect(empty.body).toMatchObject({ held: "0", counts: expect.objectContaining({ Open: 0 }) });
+    expect((await get("/v1/facilities/xyz/summary")).status).toBe(400);
   });
 
   it("serves network stats from settled cases and active readers", async () => {
