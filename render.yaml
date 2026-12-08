@@ -45,5 +45,7 @@ services:
         sync: false
       - key: AGENT_SECRET_KEY
         sync: false
+      - key: DEMO_VERIFIER_SECRET
+        sync: false
       - key: LOG_LEVEL
         value: info

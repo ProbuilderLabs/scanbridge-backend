@@ -1,6 +1,6 @@
 import { Keypair, scValToNative, type xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import { casesClient, caseViews, registryClient } from "./clients.ts";
+import { casesClient, caseViews, registryClient, registryViews } from "./clients.ts";
 
 function recorder(readResult: unknown = true) {
   const calls: { kind: string; contractId: string; method: string; args: xdr.ScVal[] }[] = [];
@@ -97,5 +97,83 @@ describe("caseViews", () => {
   it("returns null for a missing case", async () => {
     const { invoker } = recorder(null);
     expect(await caseViews(invoker, "CCASES").getCase(99n)).toBeNull();
+  });
+});
+
+describe("registry verification", () => {
+  it("encodes verify_facility and verify_reader", async () => {
+    const { calls, invoker } = recorder();
+    const [verifier, facility, reader] = [1, 2, 3].map(() => Keypair.random().publicKey());
+    const registry = registryClient(invoker, "CREG");
+    await registry.verifyFacility(verifier as string, facility as string);
+    await registry.verifyReader(verifier as string, reader as string, {
+      modalities: 3,
+      jurisdictions: ["NG"],
+      licenseExpiry: new Date("2027-12-08T00:00:00Z"),
+      credentialHash: "cd".repeat(32),
+    });
+    expect(native(calls[0]?.args ?? [])).toEqual([verifier, facility]);
+    expect(calls[1]?.method).toBe("verify_reader");
+    expect(calls[1]?.args.map((a) => a.type)).toEqual([
+      "scvAddress",
+      "scvAddress",
+      "scvU32",
+      "scvVec",
+      "scvU64",
+      "scvBytes",
+    ]);
+    expect(native(calls[1]?.args ?? []).slice(2, 5)).toEqual([3, ["NG"], 1_828_224_000n]);
+  });
+
+  it("refuses a credential hash that is not 32 bytes of hex", () => {
+    const { invoker } = recorder();
+    const key = Keypair.random().publicKey();
+    expect(() =>
+      registryClient(invoker, "CREG").verifyReader(key, key, {
+        modalities: 1,
+        jurisdictions: ["NG"],
+        licenseExpiry: new Date(),
+        credentialHash: "abc",
+      }),
+    ).toThrow("32 bytes");
+  });
+});
+
+describe("registryViews", () => {
+  it("maps a facility record", async () => {
+    const { calls, invoker } = recorder({
+      profile_hash: Buffer.alloc(32, 0x01),
+      country: "NG",
+      status: ["Pending"],
+      registered_at: 1_796_732_100n,
+    });
+    const facility = Keypair.random().publicKey();
+    expect(await registryViews(invoker, "CREG").getFacility(facility)).toEqual({
+      profileHash: "01".repeat(32),
+      country: "NG",
+      status: "Pending",
+      registeredAt: new Date(1_796_732_100_000),
+    });
+    expect(calls[0]).toMatchObject({ kind: "read", method: "get_facility" });
+  });
+
+  it("maps a reader record without a country", async () => {
+    const { invoker } = recorder({
+      enc_pubkey: Buffer.alloc(32),
+      profile_hash: Buffer.alloc(32, 0x02),
+      status: ["Active"],
+      registered_at: 1_796_732_100n,
+    });
+    const record = await registryViews(invoker, "CREG").getReader(Keypair.random().publicKey());
+    expect(record).toEqual({
+      profileHash: "02".repeat(32),
+      status: "Active",
+      registeredAt: new Date(1_796_732_100_000),
+    });
+  });
+
+  it("returns null for an account with no record", async () => {
+    const { invoker } = recorder(null);
+    expect(await registryViews(invoker, "CREG").getReader(Keypair.random().publicKey())).toBeNull();
   });
 });

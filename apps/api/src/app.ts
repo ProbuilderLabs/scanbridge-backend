@@ -5,10 +5,12 @@ import { cors } from "hono/cors";
 import type { Logger } from "pino";
 import type { Intake } from "./intake/service.ts";
 import type { Uploads } from "./intake/uploads.ts";
+import type { Onboarding } from "./onboarding/service.ts";
 import type { Reports } from "./reports/service.ts";
 import { type AuthDeps, authRoutes } from "./routes/auth.ts";
 import { chainRoutes } from "./routes/chain.ts";
 import { createDbHistoryDeps, historyRoutes } from "./routes/history.ts";
+import { onboardingRoutes } from "./routes/onboarding.ts";
 import { readerRoutes } from "./routes/reader.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { studyRoutes } from "./routes/studies.ts";
@@ -28,6 +30,8 @@ export interface AppDeps {
   /** Resumable (tus) uploads that become studies. */
   uploads?: Uploads;
   reports?: Reports;
+  /** Profiles and (on the testnet demo) approval after a wallet registers. */
+  onboarding?: Onboarding;
   /** Wallet sign in. Without it no route that needs an account is served. */
   auth?: AuthDeps;
   /** Browser origins allowed to call the API, e.g. the frontend. */
@@ -55,6 +59,7 @@ export function createApp({
   intake,
   uploads,
   reports,
+  onboarding,
   auth,
   corsOrigins = [],
 }: AppDeps) {
@@ -109,6 +114,7 @@ export function createApp({
     app.route("/v1", readerRoutes(intake, auth.sessions));
   }
   if (reports && auth) app.route("/v1", reportRoutes(reports, auth.sessions));
+  if (onboarding && auth) app.route("/v1", onboardingRoutes(onboarding, auth.sessions));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 
