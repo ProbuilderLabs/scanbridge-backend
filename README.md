@@ -169,6 +169,7 @@ apps/
   api/          HTTP API: auth, studies, reports, chain reads, testnet end to end script
   indexer/      contract events into Postgres projections, with a health endpoint
   agents/       router and keeper on timers, writing to the audit table
+  service/      all three in one process, for small hosts (see DEPLOY.md)
 packages/
   shared/       domain types mirrored from the contracts, env loading, networks
   db/           Drizzle schema, migrations and test helpers
@@ -177,6 +178,8 @@ packages/
   storage/      blob store on disk or S3
 docker-compose.yml   Postgres, S3 and a local Stellar network
 RUNBOOK.md           operating the services
+DEPLOY.md            the testnet demo on Render and Supabase
+render.yaml          Render Blueprint for that demo
 ```
 
 ## Getting started
@@ -207,6 +210,11 @@ IDs and the ledger to start indexing from are already recorded in
 `packages/shared`. The agents need `AGENT_SECRET_KEY` holding a key with the
 router role on the cases contract.
 
+### Deploy the demo
+
+[DEPLOY.md](DEPLOY.md) puts the API, agents and indexer on Render's free plan
+with Postgres and storage on Supabase, using [render.yaml](render.yaml).
+
 ## Configuration
 
 All settings come from `.env` and are validated at start up.
@@ -217,8 +225,10 @@ All settings come from `.env` and are validated at start up.
 | `STELLAR_NETWORK`, `STELLAR_RPC_URL`                                   | all          | `local` or `testnet`, and the RPC endpoint                      |
 | `REGISTRY_CONTRACT_ID`, `CASES_CONTRACT_ID`                            | all          | Needed on a local network; testnet uses the recorded deployment |
 | `DATABASE_URL`                                                         | all          | Postgres connection                                             |
+| `DATABASE_POOL_SIZE`                                                   | all          | Most connections per process, 10 by default                     |
 | `MASTER_KEY`                                                           | api          | 32 random bytes, base64; wraps every study key                  |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | api          | Object store; leave the endpoint empty to use `STORAGE_DIR`     |
+| `S3_REGION`                                                            | api          | Signing region: `auto`, or the project's region on Supabase     |
 | `AUTH_SIGNING_SECRET`                                                  | api          | Key that signs SEP-10 challenges; needs no funds                |
 | `SESSION_SECRET`, `SESSION_TTL_SECONDS`                                | api          | Session token signing and lifetime (8 hours by default)         |
 | `AUTH_HOME_DOMAIN`, `AUTH_WEB_DOMAIN`, `CORS_ORIGINS`                  | api          | Sign in domains and allowed frontend origins                    |
@@ -326,6 +336,7 @@ day ago, and dependency install scripts are blocked unless listed in
 | Document                                                                                                 | What it covers                                                                      |
 | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | [ARCHITECTURE.md](ARCHITECTURE.md)                                                                       | Services, a case end to end, data model, agents, encryption, failure handling       |
+| [DEPLOY.md](DEPLOY.md)                                                                                   | The testnet demo on Render and Supabase, step by step                               |
 | [RUNBOOK.md](RUNBOOK.md)                                                                                 | Health checks, a lagging indexer, rebuilding projections, failing agent calls, keys |
 | [CONTRIBUTING.md](CONTRIBUTING.md)                                                                       | Setup and code rules                                                                |
 | [SECURITY.md](SECURITY.md)                                                                               | How to report a vulnerability                                                       |
