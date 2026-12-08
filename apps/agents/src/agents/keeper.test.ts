@@ -2,7 +2,14 @@ import { CasesErrorCode } from "@scanbridge/shared";
 import { ContractCallError } from "@scanbridge/stellar";
 import { describe, expect, it } from "vitest";
 import type { AgentActionRecord } from "../queries.ts";
-import { type CaseSnapshot, dueTransitions, type KeeperDeps, runKeeper } from "./keeper.ts";
+import {
+  type CaseSnapshot,
+  dueTransitions,
+  type KeeperAlert,
+  KeeperBackoffState,
+  type KeeperDeps,
+  runKeeper,
+} from "./keeper.ts";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const before = new Date(now.getTime() - 1_000);
@@ -41,7 +48,11 @@ describe("dueTransitions", () => {
 });
 
 describe("runKeeper", () => {
-  function deps(cases: CaseSnapshot[], call: KeeperDeps["call"]) {
+  function deps(
+    cases: CaseSnapshot[],
+    call: KeeperDeps["call"],
+    extra?: Pick<KeeperDeps, "backoff" | "onAlert">,
+  ) {
     const records: AgentActionRecord[] = [];
     return {
       records,
@@ -52,6 +63,7 @@ describe("runKeeper", () => {
           records.push(r);
         },
         now: () => now,
+        ...extra,
       } satisfies KeeperDeps,
     };
   }
@@ -121,5 +133,117 @@ describe("runKeeper", () => {
     });
     expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 0 });
     expect(records).toEqual([]);
+  });
+
+  it("backs off for 1, 2, 4, then 8 passes between repeated failures", async () => {
+    const backoff = new KeeperBackoffState();
+    const alerts: KeeperAlert[] = [];
+    let attempts = 0;
+    const { deps: d } = deps(
+      [{ id: 10n, status: "Open", deadline: before }],
+      async () => {
+        attempts += 1;
+        throw new Error(`fee too low #${attempts}`);
+      },
+      { backoff, onAlert: (a) => alerts.push(a) },
+    );
+
+    // Attempt 1 (pass 1) -> fails, skips 1 pass (pass 2)
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+
+    // Attempt 2 (pass 3) -> fails, skips 2 passes (passes 4, 5)
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+
+    // Attempt 3 (pass 6) -> fails, alerts once, skips 4 passes (passes 7..10)
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    expect(alerts).toHaveLength(1);
+    for (let i = 0; i < 4; i++) {
+      expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+    }
+
+    // Attempt 4 (pass 11) -> fails, skips 8 passes (passes 12..19)
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    for (let i = 0; i < 8; i++) {
+      expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+    }
+
+    // Attempt 5 (pass 20) -> fails again, capped at 8 passes
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    expect(attempts).toBe(5);
+    expect(backoff.get(10n, "expire_open")?.skipPasses).toBe(8);
+  });
+
+  it("emits exactly one alert and one alert action row for a case failing forever", async () => {
+    const backoff = new KeeperBackoffState();
+    const alerts: KeeperAlert[] = [];
+    const { deps: d, records } = deps(
+      [{ id: 11n, status: "Reported", deadline: before }],
+      async () => {
+        throw new Error("insufficient fee");
+      },
+      { backoff, onAlert: (a) => alerts.push(a) },
+    );
+
+    // Run 30 passes (covers 5+ actual failed attempts past the 3-failure threshold)
+    for (let i = 0; i < 30; i++) {
+      await runKeeper(d);
+    }
+
+    expect(alerts).toEqual([
+      {
+        caseId: 11n,
+        action: "finalize",
+        failures: 3,
+        lastError: "insufficient fee",
+      },
+    ]);
+    const alertRows = records.filter((r) => r.decision === "alert");
+    expect(alertRows).toHaveLength(1);
+    expect(alertRows[0]).toMatchObject({
+      agent: "keeper",
+      caseId: 11n,
+      decision: "alert",
+    });
+    expect(alertRows[0]?.reason).toContain("insufficient fee");
+  });
+
+  it("clears failure count and backoff when the action succeeds", async () => {
+    const backoff = new KeeperBackoffState();
+    const alerts: KeeperAlert[] = [];
+    let shouldFail = true;
+    const { deps: d } = deps(
+      [{ id: 12n, status: "Claimed", deadline: before }],
+      async () => {
+        if (shouldFail) throw new Error("temporary rpc outage");
+        return { hash: "tx_recovered" };
+      },
+      { backoff, onAlert: (a) => alerts.push(a) },
+    );
+
+    // Fail twice (with 1-pass backoff in between)
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    expect(backoff.get(12n, "expire_claim")?.failures).toBe(2);
+
+    // Skip 2 backoff passes, then succeed
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 1, failed: 0 });
+    shouldFail = false;
+    expect(await runKeeper(d)).toEqual({ done: 1, skipped: 0, failed: 0 });
+    expect(backoff.get(12n, "expire_claim")).toBeUndefined();
+    expect(alerts).toHaveLength(0);
+
+    // A subsequent failure starts fresh at 1 failure / 1 skip pass
+    shouldFail = true;
+    expect(await runKeeper(d)).toEqual({ done: 0, skipped: 0, failed: 1 });
+    expect(backoff.get(12n, "expire_claim")).toMatchObject({
+      failures: 1,
+      skipPasses: 1,
+      alerted: false,
+    });
   });
 });
