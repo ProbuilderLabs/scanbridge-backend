@@ -112,6 +112,12 @@ importers:
         specifier: ^17.5.0
         version: 17.5.0
 
+  apps/service:
+    dependencies:
+      '@scanbridge/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+
   packages/crypto: {}
 
   packages/db:

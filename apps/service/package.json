@@ -1,0 +1,14 @@
+{
+  "name": "@scanbridge/service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs the API, agents and indexer in one process, for small hosts",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@scanbridge/db": "workspace:*"
+  }
+}
