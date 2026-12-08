@@ -5,12 +5,8 @@ import type { Agent } from "../agent.ts";
 export interface CaseSnapshot {
   id: bigint;
   status: CaseStatus;
-  /** Unix seconds. Set while the case is Open. */
-  claimDeadline?: number;
-  /** Unix seconds. Set while the case is Claimed. */
-  reportDeadline?: number;
-  /** Unix seconds. Set while the case is Reported. */
-  reviewDeadline?: number;
+  /** Mirrors the contract: claim by, report by or review ends, by status. */
+  deadline: Date | null;
 }
 
 /** Public contract functions anyone may call once a deadline has passed. */
@@ -21,24 +17,26 @@ export interface DueTransition {
   action: KeeperAction;
 }
 
+const ACTION_FOR: Partial<Record<CaseStatus, KeeperAction>> = {
+  Open: "expire_open",
+  Claimed: "expire_claim",
+  Reported: "finalize",
+};
+
+/** Statuses whose deadline the keeper enforces. */
+export const KEPT_STATUSES = Object.keys(ACTION_FOR) as CaseStatus[];
+
 /**
- * Returns the deadline transitions that are due at `now` (unix seconds).
- * Deadlines are inclusive on the contract side: a deadline equal to `now`
- * has not passed yet.
+ * Returns the deadline transitions that are due at `now`. The contract only
+ * allows them strictly after the deadline, and its clock is the ledger close
+ * time, so a deadline equal to `now` is not due yet.
  */
-export function dueTransitions(cases: readonly CaseSnapshot[], now: number): DueTransition[] {
+export function dueTransitions(cases: readonly CaseSnapshot[], now: Date): DueTransition[] {
   const due: DueTransition[] = [];
   for (const c of cases) {
-    if (c.status === "Open" && c.claimDeadline !== undefined && now > c.claimDeadline) {
-      due.push({ caseId: c.id, action: "expire_open" });
-    } else if (c.status === "Claimed" && c.reportDeadline !== undefined && now > c.reportDeadline) {
-      due.push({ caseId: c.id, action: "expire_claim" });
-    } else if (
-      c.status === "Reported" &&
-      c.reviewDeadline !== undefined &&
-      now > c.reviewDeadline
-    ) {
-      due.push({ caseId: c.id, action: "finalize" });
+    const action = ACTION_FOR[c.status];
+    if (action && c.deadline && now.getTime() > c.deadline.getTime()) {
+      due.push({ caseId: c.id, action });
     }
   }
   return due;
