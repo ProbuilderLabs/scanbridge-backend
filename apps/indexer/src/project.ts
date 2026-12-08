@@ -19,6 +19,13 @@ export interface CasePatch {
   facilityRefund?: bigint;
   fee?: bigint;
   settledAt?: Date;
+  settledTx?: string;
+}
+
+/** Where an event sits onchain: when its ledger closed and its transaction. */
+export interface EventMeta {
+  at: Date;
+  txHash: string;
 }
 
 export type Change =
@@ -67,15 +74,19 @@ const OUTCOME_STAT = {
   DisputeWon: "disputesWon",
 } as const satisfies Record<string, ReaderStat>;
 
-function settled(caseId: bigint, at: Date, patch: CasePatch): Change[] {
+function settled(caseId: bigint, { at, txHash }: EventMeta, patch: CasePatch): Change[] {
   return [
-    { kind: "case.update", id: caseId, patch: { ...patch, deadline: null, settledAt: at } },
+    {
+      kind: "case.update",
+      id: caseId,
+      patch: { ...patch, deadline: null, settledAt: at, settledTx: txHash },
+    },
     { kind: "offers.clear", caseId },
   ];
 }
 
-/** `at` is when the event's ledger closed. */
-export function project(event: ScanBridgeEvent, at: Date): Change[] {
+export function project(event: ScanBridgeEvent, meta: EventMeta): Change[] {
+  const { at } = meta;
   switch (event.type) {
     case "case_opened":
       return [
@@ -126,14 +137,14 @@ export function project(event: ScanBridgeEvent, at: Date): Change[] {
         },
       ];
     case "case_paid":
-      return settled(event.caseId, at, {
+      return settled(event.caseId, meta, {
         status: "Paid",
         readerAmount: event.readerAmount,
         fee: event.fee,
       });
     case "case_cancelled":
     case "case_expired":
-      return settled(event.caseId, at, { status: "Refunded", facilityRefund: event.refund });
+      return settled(event.caseId, meta, { status: "Refunded", facilityRefund: event.refund });
     case "claim_lapsed":
       return [
         {
@@ -157,7 +168,7 @@ export function project(event: ScanBridgeEvent, at: Date): Change[] {
           : event.readerShareBps === 10_000
             ? "Paid"
             : "Split";
-      return settled(event.caseId, at, {
+      return settled(event.caseId, meta, {
         status,
         readerAmount: event.readerAmount,
         facilityRefund: event.facilityRefund,

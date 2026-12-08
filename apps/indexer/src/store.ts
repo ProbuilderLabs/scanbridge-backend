@@ -139,7 +139,10 @@ export function createStore(db: Db) {
             continue;
           }
           if (!decoded) continue;
-          for (const change of project(decoded, new Date(event.ledgerClosedAt))) {
+          for (const change of project(decoded, {
+            at: new Date(event.ledgerClosedAt),
+            txHash: event.txHash,
+          })) {
             await apply(tx, change);
           }
           result.projected += 1;

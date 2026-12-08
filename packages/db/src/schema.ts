@@ -92,6 +92,8 @@ export const cases = pgTable(
     fee: amount("fee"),
     openedAt: tz("opened_at").notNull(),
     settledAt: tz("settled_at"),
+    /** The transaction that paid out or refunded the case. */
+    settledTx: text("settled_tx"),
     updatedAt: updatedAt(),
   },
   (t) => [
