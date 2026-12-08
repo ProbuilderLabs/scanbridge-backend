@@ -8,6 +8,7 @@ import type { Uploads } from "./intake/uploads.ts";
 import type { Reports } from "./reports/service.ts";
 import { type AuthDeps, authRoutes } from "./routes/auth.ts";
 import { chainRoutes } from "./routes/chain.ts";
+import { createDbHistoryDeps, historyRoutes } from "./routes/history.ts";
 import { readerRoutes } from "./routes/reader.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { studyRoutes } from "./routes/studies.ts";
@@ -101,6 +102,7 @@ export function createApp({
 
   if (auth) app.route("/v1", authRoutes(auth, db));
   if (db) app.route("/v1", chainRoutes(db));
+  if (db && auth) app.route("/v1", historyRoutes(createDbHistoryDeps(db), auth.sessions));
   if (intake && auth) {
     app.route("/v1", studyRoutes(intake, auth.sessions, uploads));
     if (uploads) app.route("/v1", uploadRoutes(uploads, auth.sessions));
