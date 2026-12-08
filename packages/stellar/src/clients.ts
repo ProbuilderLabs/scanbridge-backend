@@ -52,6 +52,10 @@ export interface OnchainCase {
   studyHash: string;
   status: string;
   price: bigint;
+  /** Seconds readers have to claim. */
+  claimWindow: number;
+  /** Seconds a reader has to report once they claim. */
+  reportWindow: number;
 }
 
 /** Views on the cases contract that need no key. */
@@ -71,6 +75,8 @@ export function caseViews(reader: Pick<Reader, "read">, contractId: string) {
         studyHash: Buffer.from(raw.study_hash as Uint8Array).toString("hex"),
         status,
         price: BigInt(raw.price as bigint),
+        claimWindow: Number(raw.claim_window),
+        reportWindow: Number(raw.report_window),
       };
     },
   };
