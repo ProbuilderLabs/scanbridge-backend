@@ -1,5 +1,6 @@
 import { Keypair, nativeToScVal } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
+import { caseViews } from "./clients.ts";
 import {
   ContractCallError,
   createInvoker,
@@ -61,5 +62,14 @@ describe.skipIf(!process.env.STELLAR_TESTNET_TESTS)("reader on testnet", () => {
     expect(
       await reader.read("CBGYJ4IZRCXSBH37LJGBG5SCCXYIUEZ2DSOG3YYSZNLOZIGSSEB5VXSW", "version"),
     ).toBe("0.1.0");
+  });
+
+  it("reads a missing case as null", async () => {
+    const reader = createReader({
+      rpcUrl: "https://soroban-testnet.stellar.org",
+      networkPassphrase: "Test SDF Network ; September 2015",
+    });
+    const views = caseViews(reader, "CCGMK2WTKCU5NJB4X4UU6XI2KYLOTNDJCPKIXPDJV6GEQGOJJFBU5DSE");
+    expect(await views.getCase(999_999n)).toBeNull();
   });
 });
