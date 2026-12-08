@@ -144,4 +144,95 @@ describe.skipIf(!TEST_DATABASE_URL)("chain routes", () => {
       verifiedReaders: 1,
     });
   });
+
+  it("reports a reader's earnings by month, in escrow and per payout", async () => {
+    const earner = Keypair.random().publicKey();
+    const now = new Date();
+    const thisMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15));
+    const ym = (d: Date) => d.toISOString().slice(0, 7);
+    const base = {
+      facilityAddress: other,
+      modality: 1,
+      jurisdiction: "NG",
+      urgency: "Routine" as const,
+      price: 100_000_000n,
+      openedAt: lastMonth,
+      readerAddress: earner,
+    };
+    await db.insert(schema.cases).values([
+      {
+        ...base,
+        id: 20n,
+        status: "Paid",
+        readerAmount: 90_000_000n,
+        settledAt: lastMonth,
+        settledTx: "aa",
+      },
+      {
+        ...base,
+        id: 21n,
+        status: "Paid",
+        price: 200_000_000n,
+        readerAmount: 180_000_000n,
+        settledAt: new Date(thisMonth + 1_000),
+        settledTx: "bb",
+      },
+      {
+        ...base,
+        id: 22n,
+        status: "Split",
+        readerAmount: 40_000_000n,
+        settledAt: new Date(thisMonth + 2_000),
+        settledTx: "cc",
+      },
+      { ...base, id: 23n, status: "Refunded", facilityRefund: 100_000_000n, settledAt: lastMonth },
+      { ...base, id: 24n, status: "Reported" },
+      { ...base, id: 25n, status: "Claimed", price: 300_000_000n },
+      {
+        ...base,
+        id: 26n,
+        status: "Paid",
+        readerAddress: reader,
+        readerAmount: 90_000_000n,
+        settledAt: lastMonth,
+      },
+    ]);
+
+    const { status, body } = await get(`/v1/readers/${earner}/earnings`);
+    expect(status).toBe(200);
+    expect(body.paid).toEqual({ total: "310000000", cases: 3 });
+    expect(body.months).toEqual([
+      { month: ym(lastMonth), total: "90000000", cases: 1 },
+      { month: ym(new Date(thisMonth)), total: "220000000", cases: 2 },
+    ]);
+    expect(body.inProgress).toEqual({
+      Claimed: { count: 1, gross: "300000000" },
+      Reported: { count: 1, gross: "100000000" },
+      Disputed: { count: 0, gross: "0" },
+    });
+    expect((body.payouts as { caseId: string }[]).map((p) => p.caseId)).toEqual(["22", "21", "20"]);
+    expect((body.payouts as unknown[])[0]).toEqual({
+      caseId: "22",
+      modality: 1,
+      urgency: "Routine",
+      status: "Split",
+      price: "100000000",
+      readerAmount: "40000000",
+      settledAt: new Date(thisMonth + 2_000).toISOString(),
+      settledTx: "cc",
+    });
+
+    const page = await get(`/v1/readers/${earner}/earnings?limit=2`);
+    expect((page.body.payouts as { caseId: string }[]).map((p) => p.caseId)).toEqual(["22", "21"]);
+    const next = await get(`/v1/readers/${earner}/earnings?limit=2&before=21`);
+    expect((next.body.payouts as { caseId: string }[]).map((p) => p.caseId)).toEqual(["20"]);
+  });
+
+  it("serves empty earnings and rejects bad earnings queries", async () => {
+    const { body } = await get(`/v1/readers/${Keypair.random().publicKey()}/earnings`);
+    expect(body).toMatchObject({ paid: { total: "0", cases: 0 }, months: [], payouts: [] });
+    expect((await get("/v1/readers/xyz/earnings")).status).toBe(400);
+    expect((await get(`/v1/readers/${reader}/earnings?limit=500`)).status).toBe(400);
+  });
 });
