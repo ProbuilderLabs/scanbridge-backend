@@ -1,7 +1,8 @@
 import { type CaseStatus, CasesErrorCode } from "@scanbridge/shared";
 import { ContractCallError } from "@scanbridge/stellar";
 import type { Agent } from "../agent.ts";
-import type { AgentActionRecord } from "../queries.ts";
+import { type AgentActionRecord, findOverdueCases, recordAgentAction } from "../queries.ts";
+import { every } from "../schedule.ts";
 
 /** What the keeper knows about a case, from the indexer's projection. */
 export interface CaseSnapshot {
@@ -107,11 +108,33 @@ export async function runKeeper(deps: KeeperDeps): Promise<KeeperReport> {
   return report;
 }
 
-export const keeperAgent: Agent = {
-  name: "keeper",
-  trigger: "every minute: call public deadline functions on cases that are past due",
-  async start({ logger }) {
-    logger.info("keeper registered; onchain calls arrive in milestone 2");
-  },
-  async stop() {},
-};
+export function createKeeperAgent(intervalMs: number): Agent {
+  let loop: ReturnType<typeof every> | undefined;
+  return {
+    name: "keeper",
+    trigger: "on a timer: call public deadline functions on cases that are past due",
+    async start({ logger, db, cases }) {
+      const call = {
+        expire_open: cases.expireOpen,
+        expire_claim: cases.expireClaim,
+        finalize: cases.finalize,
+      } satisfies Record<KeeperAction, unknown>;
+      loop = every(
+        intervalMs,
+        async () => {
+          const report = await runKeeper({
+            findOverdue: (now) => findOverdueCases(db, now),
+            call: (action, caseId) => call[action](caseId),
+            record: (action) => recordAgentAction(db, action),
+            now: () => new Date(),
+          });
+          if (report.done + report.skipped + report.failed > 0) logger.info(report, "keeper pass");
+        },
+        (error) => logger.error({ err: error }, "keeper pass failed"),
+      );
+    },
+    async stop() {
+      await loop?.stop();
+    },
+  };
+}
