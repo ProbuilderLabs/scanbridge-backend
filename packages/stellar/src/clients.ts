@@ -105,6 +105,7 @@ export function registryViews(reader: Pick<Reader, "read">, contractId: string) 
 /** The parts of an onchain case the API checks, from `get_case`. */
 export interface OnchainCase {
   facility: string;
+  reader?: string | null;
   modality: number;
   /** Hex, matching `studies.study_hash`. */
   studyHash: string;
@@ -128,6 +129,7 @@ export function caseViews(reader: Pick<Reader, "read">, contractId: string) {
       const status = variant(raw.status);
       return {
         facility: String(raw.facility),
+        ...(raw.reader !== undefined ? { reader: raw.reader ? String(raw.reader) : null } : {}),
         modality: Number(raw.modality),
         studyHash: Buffer.from(raw.study_hash as Uint8Array).toString("hex"),
         status,

@@ -1,6 +1,7 @@
 import { type Db, schema } from "@scanbridge/db";
+import { CASE_STATUSES, type CaseStatus, isTerminalStatus } from "@scanbridge/shared";
 import { decodeEvent, eventName, type RpcEvent } from "@scanbridge/stellar";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { type Change, project } from "./project.ts";
 
 const { cases, chainEvents, facilities, indexerCursors, offers, readers } = schema;
@@ -156,6 +157,31 @@ export function createStore(db: Db) {
           });
         return result;
       });
+    },
+
+    async listNonTerminalCases(): Promise<
+      { id: bigint; status: CaseStatus; readerAddress: string | null; price: bigint }[]
+    > {
+      const activeStatuses = CASE_STATUSES.filter((status) => !isTerminalStatus(status));
+      return db
+        .select({
+          id: cases.id,
+          status: cases.status,
+          readerAddress: cases.readerAddress,
+          price: cases.price,
+        })
+        .from(cases)
+        .where(inArray(cases.status, activeStatuses));
+    },
+
+    async updateCaseProjection(
+      id: bigint,
+      patch: Partial<{ status: CaseStatus; readerAddress: string | null; price: bigint }>,
+    ): Promise<void> {
+      await db
+        .update(cases)
+        .set({ ...patch, updatedAt: now() })
+        .where(eq(cases.id, id));
     },
   };
 }

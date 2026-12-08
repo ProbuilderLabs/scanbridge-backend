@@ -80,3 +80,13 @@ unreadable, so keep it in the secret store and a backup.
 Rotation is not automated yet. To rotate: unwrap each `data_key_wrapped` with
 the old key, wrap it with the new one, update the row, then switch the
 environment. The sealed files themselves do not change.
+
+## Hourly case reconciliation
+
+The indexer runs a periodic reconciliation pass every `RECONCILE_INTERVAL_MS`
+(default `3600000`, one hour). It queries every non-terminal row in `cases`
+(`Open`, `Claimed`, `Reported`, `Disputed`), reads authoritative onchain state
+via `get_case`, and repairs any drifted `status`, `reader_address`, or `price`.
+Terminal cases (`Paid`, `Refunded`, `Split`) are skipped. Every repaired row is
+logged as a warning with old and new values (`reconciled drifted case
+projection against contract`).
