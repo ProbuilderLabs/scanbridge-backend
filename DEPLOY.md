@@ -57,15 +57,25 @@ migrations first. One process uses about 130 MB, well inside Render's 512 MB.
 Run these on your own machine. Never commit the values or paste them anywhere
 but Render.
 
-| Variable              | How to get it                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `MASTER_KEY`          | New one for the demo: `node -e "console.log(crypto.randomBytes(32).toString('base64'))"`             |
-| `SESSION_SECRET`      | New one, the same command                                                                            |
-| `AUTH_SIGNING_SECRET` | `stellar keys show scanbridge-auth`; its public key is the frontend's `NEXT_PUBLIC_AUTH_SIGNING_KEY` |
-| `AGENT_SECRET_KEY`    | `stellar keys show scanbridge-router`, the key that holds the router role on the cases contract      |
+| Variable               | How to get it                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `MASTER_KEY`           | New one for the demo: `node -e "console.log(crypto.randomBytes(32).toString('base64'))"`             |
+| `SESSION_SECRET`       | New one, the same command                                                                            |
+| `AUTH_SIGNING_SECRET`  | `stellar keys show scanbridge-auth`; its public key is the frontend's `NEXT_PUBLIC_AUTH_SIGNING_KEY` |
+| `AGENT_SECRET_KEY`     | `stellar keys show scanbridge-router`, the key that holds the router role on the cases contract      |
+| `DEMO_VERIFIER_SECRET` | `stellar keys show scanbridge-verifier`, the key that holds the verifier role on the registry        |
 
 Keep `MASTER_KEY` somewhere safe as well: losing it makes every stored study
 unreadable.
+
+`DEMO_VERIFIER_SECRET` is for the testnet demo only. With it set, the API
+approves every new facility and specialist as soon as they sign up, so anyone
+can try the app without waiting for a person. The API refuses to start with it
+on any network but testnet or local. Leave it unset wherever real licences
+matter. Render does not ask for it on its own (the blueprint only asks for
+values when the service is first created): add it in the service's
+**Environment** tab. Afterwards `https://scanbridge-api.onrender.com/v1/onboarding`
+should answer `{"autoApprove":true}`.
 
 ## 3. Render: the service
 
