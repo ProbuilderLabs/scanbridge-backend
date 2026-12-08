@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IntakeError } from "../intake/manifest.ts";
-import type { Intake } from "../intake/service.ts";
+import { type Intake, LinkError } from "../intake/service.ts";
 import { studyRoutes } from "./studies.ts";
 
 const FACILITY = `G${"A".repeat(55)}`;
@@ -18,7 +18,12 @@ function fakeIntake(seen: { facility: string; modality: number; files: number }[
         duplicate: modality === 2,
       };
     },
-    link: async () => ({ studyId: "id-1", caseId: 1n, linked: true }),
+    async link(studyId, caseId) {
+      if (caseId === 7n)
+        throw new LinkError("mismatch", "the case was opened for a different study");
+      if (caseId === 8n) throw new LinkError("conflict", "case is linked to another study");
+      return { studyId, caseId, linked: true };
+    },
     readFile: async () => null,
   };
 }
@@ -60,5 +65,32 @@ describe("POST /studies", () => {
     );
     expect(res.status).toBe(422);
     expect(await res.json()).toEqual({ error: "rejected", reason: "add at least one file" });
+  });
+});
+
+describe("POST /studies/:id/case", () => {
+  const STUDY = "0b6f5d8e-2f43-4c8a-9a51-3f7f0d1c2b9a";
+  const link = (id: string, body: unknown) =>
+    studyRoutes(fakeIntake([])).request(`http://x/studies/${id}/case`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("links and returns the case id as a string", async () => {
+    const res = await link(STUDY, { caseId: "12" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ studyId: STUDY, caseId: "12" });
+  });
+
+  it("maps link failures to status codes", async () => {
+    expect((await link(STUDY, { caseId: 7 })).status).toBe(422);
+    expect((await link(STUDY, { caseId: 8 })).status).toBe(409);
+  });
+
+  it("validates the study id and body", async () => {
+    expect((await link("not-a-uuid", { caseId: 1 })).status).toBe(400);
+    expect((await link(STUDY, { caseId: -1 })).status).toBe(400);
+    expect((await link(STUDY, {})).status).toBe(400);
   });
 });

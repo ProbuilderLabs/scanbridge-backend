@@ -10,12 +10,25 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { IntakeError, LIMITS } from "../intake/manifest.ts";
-import type { Intake } from "../intake/service.ts";
+import { type Intake, LinkError, type LinkFailure } from "../intake/service.ts";
 
 const form = z.object({
   facility: z.string().regex(/^[GC][A-Z2-7]{55}$/, "facility must be a Stellar address"),
   modality: z.coerce.number().int().positive(),
 });
+
+const linkBody = z.object({
+  caseId: z
+    .union([z.string().regex(/^\d{1,19}$/), z.number().int().nonnegative()])
+    .transform((v) => BigInt(v)),
+});
+
+const LINK_STATUS: Record<LinkFailure, 404 | 409 | 422> = {
+  study_not_found: 404,
+  case_not_found: 404,
+  conflict: 409,
+  mismatch: 422,
+};
 
 /** Whole request cap; per file limits are checked by the manifest. */
 export const MAX_UPLOAD_BYTES = 512 * 1024 * 1024;
@@ -66,6 +79,24 @@ export function studyRoutes(intake: Intake) {
       }
     },
   );
+
+  /** Called by the facility's app once `open_case` has landed. */
+  app.post("/studies/:id/case", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    const body = linkBody.safeParse(await c.req.json().catch(() => null));
+    if (!id.success || !body.success) {
+      return c.json({ error: "invalid_request", issues: ["need a study id and a caseId"] }, 400);
+    }
+    try {
+      const result = await intake.link(id.data, body.data.caseId);
+      return c.json({ studyId: result.studyId, caseId: result.caseId.toString() }, 200);
+    } catch (error) {
+      if (error instanceof LinkError) {
+        return c.json({ error: error.reason, reason: error.message }, LINK_STATUS[error.reason]);
+      }
+      throw error;
+    }
+  });
 
   return app;
 }
