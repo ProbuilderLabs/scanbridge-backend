@@ -4,8 +4,10 @@
  * from one key run one at a time so they never race on the sequence number.
  */
 import {
+  Account,
   BASE_FEE,
   Contract,
+  contract,
   type Keypair,
   rpc,
   scValToNative,
@@ -118,3 +120,35 @@ export function createInvoker(opts: InvokerOptions) {
 }
 
 export type Invoker = ReturnType<typeof createInvoker>;
+
+export interface ReaderOptions {
+  rpcUrl: string;
+  networkPassphrase: string;
+  allowHttp?: boolean;
+}
+
+/**
+ * Read only calls with no key at all. Simulation does not check the source
+ * account, so reads use the SDK's null account, like generated clients do.
+ */
+export function createReader(opts: ReaderOptions) {
+  const server = new rpc.Server(opts.rpcUrl, { allowHttp: opts.allowHttp ?? false });
+  return {
+    async read(contractId: string, method: string, args: xdr.ScVal[] = []): Promise<unknown> {
+      const tx = new TransactionBuilder(new Account(contract.NULL_ACCOUNT, "0"), {
+        fee: BASE_FEE,
+        networkPassphrase: opts.networkPassphrase,
+      })
+        .addOperation(new Contract(contractId).call(method, ...args))
+        .setTimeout(60)
+        .build();
+      const sim = await server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationError(sim)) {
+        throw new ContractCallError(method, sim.error, parseContractErrorCode(sim.error));
+      }
+      return sim.result ? scValToNative(sim.result.retval) : null;
+    },
+  };
+}
+
+export type Reader = ReturnType<typeof createReader>;

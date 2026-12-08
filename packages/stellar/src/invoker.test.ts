@@ -1,6 +1,11 @@
 import { Keypair, nativeToScVal } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import { ContractCallError, createInvoker, parseContractErrorCode } from "./invoker.ts";
+import {
+  ContractCallError,
+  createInvoker,
+  createReader,
+  parseContractErrorCode,
+} from "./invoker.ts";
 
 describe("parseContractErrorCode", () => {
   it("reads the code from host errors", () => {
@@ -44,5 +49,17 @@ describe.skipIf(!process.env.STELLAR_TESTNET_TESTS)("invoker on testnet", () => 
         nativeToScVal(stranger, { type: "address" }),
       ]),
     ).rejects.toBeInstanceOf(ContractCallError);
+  });
+});
+
+describe.skipIf(!process.env.STELLAR_TESTNET_TESTS)("reader on testnet", () => {
+  it("reads without any account", async () => {
+    const reader = createReader({
+      rpcUrl: "https://soroban-testnet.stellar.org",
+      networkPassphrase: "Test SDF Network ; September 2015",
+    });
+    expect(
+      await reader.read("CBGYJ4IZRCXSBH37LJGBG5SCCXYIUEZ2DSOG3YYSZNLOZIGSSEB5VXSW", "version"),
+    ).toBe("0.1.0");
   });
 });
