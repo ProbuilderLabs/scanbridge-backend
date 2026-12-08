@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_MODALITIES,
+  CasesErrorCode,
   isSingleModality,
   isTerminalStatus,
   isValidModalitySet,
@@ -52,5 +53,13 @@ describe("case statuses", () => {
     expect(isTerminalStatus("Split")).toBe(true);
     expect(isTerminalStatus("Open")).toBe(false);
     expect(isTerminalStatus("Disputed")).toBe(false);
+  });
+});
+
+describe("contract error codes", () => {
+  it("are unique and numbered from 1 like the contract enums", () => {
+    const codes = Object.values(CasesErrorCode);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect([...codes].sort((a, b) => a - b)).toEqual(codes.map((_, i) => i + 1));
   });
 });

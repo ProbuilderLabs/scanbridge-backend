@@ -1,7 +1,7 @@
 import { type Db, schema } from "@scanbridge/db";
 import { freshTestDb, TEST_DATABASE_URL } from "@scanbridge/db/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { findOverdueCases } from "./queries.ts";
+import { findOverdueCases, recordAgentAction } from "./queries.ts";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const minutes = (n: number) => new Date(now.getTime() + n * 60_000);
@@ -48,6 +48,24 @@ describe.skipIf(!TEST_DATABASE_URL)("agent queries", () => {
     const due = await findOverdueCases(db, now);
     expect(due.map((c) => c.id)).toEqual([2n, 1n, 3n]);
     expect(due[0]).toEqual({ id: 2n, status: "Claimed", deadline: minutes(-30) });
+  });
+
+  it("records agent actions with their transaction", async () => {
+    await recordAgentAction(db, {
+      agent: "keeper",
+      caseId: 9n,
+      input: { status: "Open" },
+      decision: "expire_open",
+      reason: "claim deadline passed",
+      txHash: "abc",
+    });
+    const [row] = await db.select().from(schema.agentActions);
+    expect(row).toMatchObject({
+      agent: "keeper",
+      caseId: 9n,
+      decision: "expire_open",
+      txHash: "abc",
+    });
   });
 
   it("respects the batch limit", async () => {
