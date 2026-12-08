@@ -54,6 +54,7 @@ packages/
 | POST   | `/v1/studies/:id/case`            | link a study to the case opened for it                      |
 | GET    | `/v1/studies/:id`                 | manifest and brief, for the facility or the case's reader   |
 | GET    | `/v1/studies/:id/files/:n`        | one decrypted file, same rule                               |
+| GET    | `/v1/cases/:id/study`             | the study behind a case, same rule                          |
 
 Routes under `/v1/me` and `/v1/studies` need `Authorization: Bearer <token>`.
 
