@@ -24,6 +24,7 @@ describe.skipIf(!url)("migrations", () => {
         "readers",
         "reports",
         "studies",
+        "uploads",
       ]);
     } finally {
       await sql.end();
