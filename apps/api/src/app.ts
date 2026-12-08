@@ -6,6 +6,7 @@ import type { Logger } from "pino";
 import type { Intake } from "./intake/service.ts";
 import { type AuthDeps, authRoutes } from "./routes/auth.ts";
 import { chainRoutes } from "./routes/chain.ts";
+import { readerRoutes } from "./routes/reader.ts";
 import { studyRoutes } from "./routes/studies.ts";
 
 /** A readiness check returns true when the dependency is usable. */
@@ -78,7 +79,10 @@ export function createApp({
 
   if (auth) app.route("/v1", authRoutes(auth, db));
   if (db) app.route("/v1", chainRoutes(db));
-  if (intake && auth) app.route("/v1", studyRoutes(intake, auth.sessions));
+  if (intake && auth) {
+    app.route("/v1", studyRoutes(intake, auth.sessions));
+    app.route("/v1", readerRoutes(intake, auth.sessions));
+  }
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 

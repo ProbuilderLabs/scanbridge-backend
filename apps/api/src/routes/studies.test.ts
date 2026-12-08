@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createSessions } from "../auth/session.ts";
 import { IntakeError } from "../intake/manifest.ts";
-import { type Intake, LinkError } from "../intake/service.ts";
+import { LinkError } from "../intake/service.ts";
 import { studyRoutes } from "./studies.ts";
 
 const FACILITY = `G${"A".repeat(55)}`;
@@ -11,7 +11,7 @@ let token = "";
 beforeAll(async () => {
   token = (await sessions.issue(FACILITY)).token;
 });
-const routes = (intake: Intake) => studyRoutes(intake, sessions);
+const routes = (intake: Parameters<typeof studyRoutes>[0]) => studyRoutes(intake, sessions);
 const authed = (init: RequestInit = {}) => ({
   ...init,
   headers: { ...(init.headers as Record<string, string>), authorization: `Bearer ${token}` },
@@ -26,7 +26,7 @@ interface Seen {
   brief?: unknown;
 }
 
-function fakeIntake(seen: Seen[]): Intake {
+function fakeIntake(seen: Seen[]): Parameters<typeof studyRoutes>[0] {
   return {
     async ingest(facility, modality, files, brief) {
       seen.push({ facility, modality, files: files.length, brief });

@@ -112,6 +112,8 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
       studyHash,
       status: "Open",
       price: 1n,
+      claimWindow: 3600,
+      reportWindow: 3600,
     });
     await intake.link(FACILITY, studyId, 40n);
     const insertCase = (status: "Open" | "Claimed" | "Paid", reader: string | null) =>
@@ -161,10 +163,57 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
     await expect(intake.ingest("GUNKNOWN", Modality.XRAY, [jpeg(4)])).rejects.toThrow(/verified/);
   });
 
+  it("gives a shortlisted reader the brief and report window of each live offer", async () => {
+    const brief = { region: "Chest", question: "Pneumothorax after a fall?" };
+    const { studyId, studyHash } = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(60)], brief);
+    onchain.set(60n, {
+      facility: FACILITY,
+      modality: Modality.XRAY,
+      studyHash,
+      status: "Open",
+      price: 216_000_000n,
+      claimWindow: 3600,
+      reportWindow: 21_600,
+    });
+    const soon = new Date(Date.now() + 10 * 60_000);
+    const row = (id: bigint, status: "Open" | "Claimed") => ({
+      id,
+      facilityAddress: FACILITY,
+      modality: Modality.XRAY,
+      jurisdiction: "NG",
+      urgency: "Urgent" as const,
+      price: 216_000_000n,
+      status,
+      deadline: soon,
+      openedAt: new Date(),
+    });
+    await db.insert(schema.cases).values([row(60n, "Open"), row(61n, "Open"), row(62n, "Claimed")]);
+    await intake.link(FACILITY, studyId, 60n);
+    await db.insert(schema.offers).values([
+      { caseId: 60n, readerAddress: "GSHORT", until: soon },
+      { caseId: 61n, readerAddress: "GSHORT", until: new Date(Date.now() - 1000) },
+      { caseId: 62n, readerAddress: "GSHORT", until: soon },
+      { caseId: 60n, readerAddress: "GELSE", until: soon },
+    ]);
+
+    const list = await intake.offersFor("GSHORT");
+    expect(list).toEqual([
+      expect.objectContaining({ caseId: 60n, urgency: "Urgent", brief, reportWindow: 21_600 }),
+    ]);
+    expect(await intake.offersFor("GNOBODY")).toEqual([]);
+  });
+
   it("links a study to the case opened for it", async () => {
     const { studyId, studyHash } = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(20)]);
     const other = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(21)]);
-    const base = { facility: FACILITY, modality: Modality.XRAY, status: "Open", price: 1n };
+    const base = {
+      facility: FACILITY,
+      modality: Modality.XRAY,
+      status: "Open",
+      price: 1n,
+      claimWindow: 3600,
+      reportWindow: 3600,
+    };
     onchain.set(10n, { ...base, studyHash });
     onchain.set(11n, { ...base, studyHash: other.studyHash });
     onchain.set(12n, { ...base, studyHash, facility: PENDING });

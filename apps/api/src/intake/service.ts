@@ -3,10 +3,10 @@ import { generateDataKey, open, seal, unwrapDataKey, wrapDataKey } from "@scanbr
 import { type Db, schema } from "@scanbridge/db";
 import type { OnchainCase } from "@scanbridge/stellar";
 import type { BlobStore } from "@scanbridge/storage";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { type Brief, buildManifest, IntakeError, type Manifest } from "./manifest.ts";
 
-const { cases: caseRows, facilities, studies } = schema;
+const { cases: caseRows, facilities, offers, studies } = schema;
 
 /** Case states in which the reader holding the case may open the study. */
 const READER_CAN_VIEW = new Set(["Claimed", "Reported", "Disputed"]);
@@ -191,6 +191,44 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
           ? openBrief(row.briefSealed, unwrapDataKey(row.wrapped, masterKey, studyId), studyId)
           : null,
       };
+    },
+
+    /**
+     * The reader's live offers with what they need to decide: the facility's
+     * brief, opened only for a reader on the shortlist, and the report window
+     * from the contract (null if the contract could not be read).
+     */
+    async offersFor(reader: string, now = new Date()) {
+      const rows = await db
+        .select({
+          caseId: caseRows.id,
+          modality: caseRows.modality,
+          jurisdiction: caseRows.jurisdiction,
+          urgency: caseRows.urgency,
+          price: caseRows.price,
+          claimBy: caseRows.deadline,
+          until: offers.until,
+          studyId: studies.id,
+          briefSealed: studies.briefSealed,
+          wrapped: studies.dataKeyWrapped,
+        })
+        .from(offers)
+        .innerJoin(caseRows, eq(caseRows.id, offers.caseId))
+        .leftJoin(studies, eq(studies.caseId, caseRows.id))
+        .where(
+          and(eq(offers.readerAddress, reader), gt(offers.until, now), eq(caseRows.status, "Open")),
+        )
+        .orderBy(offers.until);
+      return Promise.all(
+        rows.map(async ({ studyId, briefSealed, wrapped, ...row }) => {
+          const onchain = await cases.getCase(row.caseId).catch(() => null);
+          const brief =
+            studyId && briefSealed && wrapped
+              ? openBrief(briefSealed, unwrapDataKey(wrapped, masterKey, studyId), studyId)
+              : null;
+          return { ...row, brief, reportWindow: onchain?.reportWindow ?? null };
+        }),
+      );
     },
 
     /** Decrypts one file of a study, for the reader's viewer. */

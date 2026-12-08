@@ -49,6 +49,7 @@ packages/
 | GET    | `/v1/auth?account=G...`           | sign in challenge (SEP-10)                                  |
 | POST   | `/v1/auth`                        | signed challenge in, session token out                      |
 | GET    | `/v1/me`                          | the signed in account and its onchain records               |
+| GET    | `/v1/me/offers`                   | the reader's live offers with brief and report window       |
 | POST   | `/v1/studies`                     | multipart upload: `modality`, `file`, `region`, `question`  |
 | POST   | `/v1/studies/:id/case`            | link a study to the case opened for it                      |
 | GET    | `/v1/studies/:id`                 | manifest and brief, for the facility or the case's reader   |
