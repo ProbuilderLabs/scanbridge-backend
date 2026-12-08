@@ -1,6 +1,7 @@
 # ScanBridge backend
 
 [![CI](https://github.com/ProbuilderLabs/scanbridge-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/ProbuilderLabs/scanbridge-backend/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/demo-live-0F766E.svg)](https://scanbridge-frontend.vercel.app)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-7D00FF.svg)](https://github.com/ProbuilderLabs/scanbridge-contracts#deployments)
 [![Node 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)](.nvmrc)
@@ -9,6 +10,10 @@
 API, indexer and agents for **ScanBridge**, an open network that gets medical
 scans and tracings read by verified specialists anywhere in the world, with
 escrow and instant USDC payouts on Stellar.
+
+**Live demo:** [scanbridge-frontend.vercel.app](https://scanbridge-frontend.vercel.app)
+on Stellar testnet, backed by the API at
+[scanbridge-api.onrender.com](https://scanbridge-api.onrender.com/readyz).
 
 | Repo                                                                           | What it holds                                    |
 | ------------------------------------------------------------------------------ | ------------------------------------------------ |
