@@ -54,9 +54,13 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
 
       const { manifest, studyHash } = buildManifest(modality, files);
       const [existing] = await db
-        .select({ id: studies.id })
+        .select({ id: studies.id, facility: studies.facilityAddress })
         .from(studies)
         .where(eq(studies.studyHash, studyHash));
+      // Never hand one facility's study id to another.
+      if (existing && existing.facility !== facility) {
+        throw new IntakeError("these files were already uploaded by another facility");
+      }
       if (existing) return { studyId: existing.id, studyHash, manifest, duplicate: true };
 
       const studyId = randomUUID();
