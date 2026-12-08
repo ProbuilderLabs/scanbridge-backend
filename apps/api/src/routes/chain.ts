@@ -1,0 +1,116 @@
+/**
+ * Read endpoints over the indexer's projections. Everything here is public
+ * onchain data, so these routes need no sign in; offchain profile fields are
+ * added once accounts land.
+ */
+import { type Db, schema } from "@scanbridge/db";
+import { CASE_STATUSES } from "@scanbridge/shared";
+import { and, desc, eq, gt, lt, type SQL } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { toJson } from "../json.ts";
+
+const { cases, facilities, offers, readers } = schema;
+
+const address = z.string().regex(/^[GC][A-Z2-7]{55}$/, "not a Stellar address");
+const caseId = z
+  .string()
+  .regex(/^\d{1,19}$/, "not a case id")
+  .transform((s) => BigInt(s));
+
+const listQuery = z.object({
+  status: z.enum(CASE_STATUSES).optional(),
+  facility: address.optional(),
+  reader: address.optional(),
+  /** Return cases with a smaller id than this, for paging back. */
+  before: caseId.optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+function invalid(error: z.ZodError) {
+  return { error: "invalid_request", issues: error.issues.map((i) => i.message) };
+}
+
+export function chainRoutes(db: Db) {
+  const app = new Hono();
+
+  app.get("/cases", async (c) => {
+    const parsed = listQuery.safeParse(c.req.query());
+    if (!parsed.success) return c.json(invalid(parsed.error), 400);
+    const q = parsed.data;
+    const filters: (SQL | undefined)[] = [
+      q.status ? eq(cases.status, q.status) : undefined,
+      q.facility ? eq(cases.facilityAddress, q.facility) : undefined,
+      q.reader ? eq(cases.readerAddress, q.reader) : undefined,
+      q.before ? lt(cases.id, q.before) : undefined,
+    ];
+    const rows = await db
+      .select()
+      .from(cases)
+      .where(and(...filters))
+      .orderBy(desc(cases.id))
+      .limit(q.limit);
+    const last = rows.at(-1);
+    return c.json({
+      cases: toJson(rows),
+      next: rows.length === q.limit && last ? last.id.toString() : null,
+    });
+  });
+
+  app.get("/cases/:id", async (c) => {
+    const id = caseId.safeParse(c.req.param("id"));
+    if (!id.success) return c.json(invalid(id.error), 400);
+    const [row] = await db.select().from(cases).where(eq(cases.id, id.data));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    const shortlist = await db
+      .select({ reader: offers.readerAddress, until: offers.until })
+      .from(offers)
+      .where(eq(offers.caseId, id.data));
+    return c.json({ case: toJson(row), offers: toJson(shortlist) });
+  });
+
+  app.get("/readers/:address", async (c) => {
+    const a = address.safeParse(c.req.param("address"));
+    if (!a.success) return c.json(invalid(a.error), 400);
+    const [row] = await db.select().from(readers).where(eq(readers.accountAddress, a.data));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json({ reader: toJson(row) });
+  });
+
+  /** The reader's inbox: cases they are shortlisted for right now. */
+  app.get("/readers/:address/offers", async (c) => {
+    const a = address.safeParse(c.req.param("address"));
+    if (!a.success) return c.json(invalid(a.error), 400);
+    const rows = await db
+      .select({
+        caseId: cases.id,
+        modality: cases.modality,
+        jurisdiction: cases.jurisdiction,
+        urgency: cases.urgency,
+        price: cases.price,
+        claimBy: cases.deadline,
+        until: offers.until,
+      })
+      .from(offers)
+      .innerJoin(cases, eq(cases.id, offers.caseId))
+      .where(
+        and(
+          eq(offers.readerAddress, a.data),
+          gt(offers.until, new Date()),
+          eq(cases.status, "Open"),
+        ),
+      )
+      .orderBy(offers.until);
+    return c.json({ offers: toJson(rows) });
+  });
+
+  app.get("/facilities/:address", async (c) => {
+    const a = address.safeParse(c.req.param("address"));
+    if (!a.success) return c.json(invalid(a.error), 400);
+    const [row] = await db.select().from(facilities).where(eq(facilities.accountAddress, a.data));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json({ facility: toJson(row) });
+  });
+
+  return app;
+}

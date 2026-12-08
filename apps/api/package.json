@@ -10,9 +10,14 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@scanbridge/db": "workspace:*",
     "@scanbridge/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
   }
 }
