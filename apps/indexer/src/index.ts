@@ -23,7 +23,7 @@ const contractIds = resolveContractIds(env.STELLAR_NETWORK, {
   registry: env.REGISTRY_CONTRACT_ID,
   cases: env.CASES_CONTRACT_ID,
 });
-const { db, close } = createDb(env.DATABASE_URL);
+const { db, close } = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_SIZE });
 const rpc = createRpcClient(env.STELLAR_RPC_URL);
 const store = createStore(db);
 const indexer = createIndexer({

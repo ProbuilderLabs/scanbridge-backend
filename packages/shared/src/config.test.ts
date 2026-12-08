@@ -6,6 +6,15 @@ describe("loadEnv", () => {
     const env = loadEnv(baseEnvSchema, { STELLAR_RPC_URL: "http://localhost:8000/rpc" });
     expect(env.STELLAR_NETWORK).toBe("local");
     expect(env.LOG_LEVEL).toBe("info");
+    expect(env.DATABASE_POOL_SIZE).toBe(10);
+  });
+
+  it("reads the database pool size", () => {
+    const env = loadEnv(baseEnvSchema, {
+      STELLAR_RPC_URL: "http://localhost:8000/rpc",
+      DATABASE_POOL_SIZE: "4",
+    });
+    expect(env.DATABASE_POOL_SIZE).toBe(4);
   });
 
   it("reports every invalid variable", () => {

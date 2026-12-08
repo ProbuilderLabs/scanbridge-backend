@@ -30,7 +30,7 @@ async function rpcHealthy(): Promise<boolean> {
   return body.result?.status === "healthy";
 }
 
-const { db, close } = createDb(env.DATABASE_URL);
+const { db, close } = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_SIZE });
 
 async function dbHealthy(): Promise<boolean> {
   await db.execute(sql`select 1`);
