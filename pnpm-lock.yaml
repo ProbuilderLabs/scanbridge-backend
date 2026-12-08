@@ -53,6 +53,9 @@ importers:
 
   apps/indexer:
     dependencies:
+      '@hono/node-server':
+        specifier: ^2.1.11
+        version: 2.1.11(hono@4.13.23)
       '@scanbridge/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -65,6 +68,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(postgres@4.2.0)
+      hono:
+        specifier: ^4.13.23
+        version: 4.13.23
       pino:
         specifier: ^10.4.0
         version: 10.4.0
