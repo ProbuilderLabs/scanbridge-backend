@@ -137,6 +137,10 @@ describe.skipIf(!TEST_DATABASE_URL)("reports", () => {
     await setStatus("Reported", reportHash);
     expect(await reason(reports.acknowledge(OTHER, 70n))).toBe("not_found");
     expect((await reports.read(FACILITY, 70n))?.acknowledgedAt).toBeNull();
+    expect(await reports.unacknowledged(FACILITY)).toEqual([
+      expect.objectContaining({ caseId: 70n, modality: 1, urgency: "Stat" }),
+    ]);
+    expect(await reports.unacknowledged(OTHER)).toEqual([]);
 
     const first = await reports.acknowledge(FACILITY, 70n);
     expect(first.acknowledgedBy).toBe(FACILITY);
@@ -144,6 +148,7 @@ describe.skipIf(!TEST_DATABASE_URL)("reports", () => {
     const again = await reports.acknowledge(FACILITY, 70n);
     expect(again.acknowledgedAt).toEqual(first.acknowledgedAt);
     expect((await reports.read(FACILITY, 70n))?.acknowledgedAt).toEqual(first.acknowledgedAt);
+    expect(await reports.unacknowledged(FACILITY)).toEqual([]);
   });
 
   it("has nothing to acknowledge on a routine report", async () => {
@@ -154,5 +159,6 @@ describe.skipIf(!TEST_DATABASE_URL)("reports", () => {
     await expect(reports.acknowledge(FACILITY, 70n)).rejects.toMatchObject({
       reason: "not_critical",
     });
+    expect(await reports.unacknowledged(FACILITY)).toEqual([]);
   });
 });
