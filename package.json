@@ -1,0 +1,27 @@
+{
+  "name": "scanbridge-backend",
+  "private": true,
+  "description": "ScanBridge API, agents and indexer",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.26.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "check": "biome check .",
+    "check:fix": "biome check --write .",
+    "ci:check": "biome ci .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "services:up": "docker compose up -d",
+    "services:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
