@@ -1,6 +1,7 @@
 import { Keypair, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { decodeEvent, EventDecodeError, eventName } from "./events.ts";
+import { encodeEvent, sc } from "./testing.ts";
 
 const FACILITY = Keypair.random().publicKey();
 const READER = Keypair.random().publicKey();
@@ -8,26 +9,8 @@ const ARBITER = Keypair.random().publicKey();
 const CONTRACT = StrKey.encodeContract(Buffer.alloc(32, 7));
 const HASH = new Uint8Array(32).fill(0xab);
 
-const sym = (s: string) => nativeToScVal(s, { type: "symbol" });
-const u64 = (n: bigint) => nativeToScVal(n, { type: "u64" });
-const u32 = (n: number) => nativeToScVal(n, { type: "u32" });
-const i128 = (n: bigint) => nativeToScVal(n, { type: "i128" });
-const addr = (a: string) => nativeToScVal(a, { type: "address" });
-const variant = (name: string) => xdr.ScVal.scvVec([sym(name)]);
-
-/** Builds an RPC event the way `#[contractevent]` lays it out. */
-function rpcEvent(name: string, topics: xdr.ScVal[], data: Record<string, xdr.ScVal> | null) {
-  const value =
-    data === null
-      ? xdr.ScVal.scvVoid()
-      : xdr.ScVal.scvMap(
-          Object.entries(data).map(([key, val]) => new xdr.ScMapEntry({ key: sym(key), val })),
-        );
-  return {
-    topic: [sym(name), ...topics].map((t) => t.toXDR("base64")),
-    value: value.toXDR("base64"),
-  };
-}
+const { sym, u64, u32, i128, addr, variant } = sc;
+const rpcEvent = encodeEvent;
 
 describe("decodeEvent: cases", () => {
   it("decodes case_opened", () => {
