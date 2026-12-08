@@ -13,6 +13,7 @@ import { createSessions } from "./auth/session.ts";
 import { createWebAuth } from "./auth/web-auth.ts";
 import { loadApiEnv } from "./config.ts";
 import { createIntake } from "./intake/service.ts";
+import { createUploads } from "./intake/uploads.ts";
 import { createReports } from "./reports/service.ts";
 
 const env = loadApiEnv();
@@ -62,7 +63,19 @@ const reader = createReader({
 });
 const masterKey = parseMasterKey(env.MASTER_KEY);
 const intake = createIntake({ db, store, masterKey, cases: caseViews(reader, contracts.cases) });
+const uploads = createUploads({ db, store, masterKey });
 const reports = createReports({ db, masterKey });
+
+const sweeper = setInterval(
+  () => {
+    uploads
+      .sweep()
+      .then((n) => n > 0 && logger.info({ removed: n }, "expired uploads removed"))
+      .catch((err: unknown) => logger.error({ err }, "upload sweep failed"));
+  },
+  60 * 60 * 1000,
+);
+sweeper.unref();
 
 const auth = {
   networkPassphrase,
@@ -84,6 +97,7 @@ const app = createApp({
   logger,
   db,
   intake,
+  uploads,
   reports,
   auth,
   corsOrigins: env.CORS_ORIGINS,
@@ -97,6 +111,7 @@ const server = serve({ fetch: app.fetch, port: env.API_PORT }, ({ port }) => {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     logger.info({ signal }, "shutting down");
+    clearInterval(sweeper);
     server.close(() => {
       close().finally(() => process.exit(0));
     });
