@@ -5,7 +5,7 @@
  */
 import { type Db, schema } from "@scanbridge/db";
 import { CASE_STATUSES } from "@scanbridge/shared";
-import { and, desc, eq, gt, lt, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { toJson } from "../json.ts";
@@ -110,6 +110,35 @@ export function chainRoutes(db: Db) {
     const [row] = await db.select().from(facilities).where(eq(facilities.accountAddress, a.data));
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json({ facility: toJson(row) });
+  });
+
+  /** Public network figures for the landing page. */
+  app.get("/stats", async (c) => {
+    const settled = inArray(cases.status, ["Paid", "Split"]);
+    const [[read], [specialists]] = await Promise.all([
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+          paid: sql<string>`coalesce(sum(${cases.readerAmount}), 0)::text`,
+          medianSeconds: sql<
+            number | null
+          >`percentile_cont(0.5) within group (order by extract(epoch from ${cases.settledAt} - ${cases.openedAt}))`,
+        })
+        .from(cases)
+        .where(settled),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(readers)
+        .where(eq(readers.status, "Active")),
+    ]);
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json({
+      casesRead: read?.count ?? 0,
+      paidToReaders: read?.paid ?? "0",
+      medianTurnaroundSeconds:
+        read?.medianSeconds == null ? null : Math.round(Number(read.medianSeconds)),
+      verifiedReaders: specialists?.count ?? 0,
+    });
   });
 
   return app;

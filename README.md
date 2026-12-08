@@ -44,6 +44,7 @@ packages/
 | GET    | `/v1/readers/:address`        | reader record and track record                   |
 | GET    | `/v1/readers/:address/offers` | live offers for a reader                         |
 | GET    | `/v1/facilities/:address`     | facility record                                  |
+| GET    | `/v1/stats`                   | cases read, median turnaround, readers, paid     |
 | GET    | `/v1/auth?account=G...`       | sign in challenge (SEP-10)                       |
 | POST   | `/v1/auth`                    | signed challenge in, session token out           |
 | GET    | `/v1/me`                      | the signed in account and its onchain records    |

@@ -1,6 +1,7 @@
 import { type Db, schema } from "@scanbridge/db";
 import { freshTestDb, TEST_DATABASE_URL } from "@scanbridge/db/testing";
 import { Keypair } from "@stellar/stellar-sdk";
+import { eq } from "drizzle-orm";
 import { pino } from "pino";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -109,5 +110,20 @@ describe.skipIf(!TEST_DATABASE_URL)("chain routes", () => {
     });
     expect((await get(`/v1/readers/${other}`)).status).toBe(404);
     expect((await get("/v1/facilities/xyz")).status).toBe(400);
+  });
+
+  it("serves network stats from settled cases and active readers", async () => {
+    await db
+      .update(schema.cases)
+      .set({ readerAmount: 450_000_000n, settledAt: inMinutes(-30) })
+      .where(eq(schema.cases.id, 1n));
+    const { status, body } = await get("/v1/stats");
+    expect(status).toBe(200);
+    expect(body).toEqual({
+      casesRead: 1,
+      paidToReaders: "450000000",
+      medianTurnaroundSeconds: 1800,
+      verifiedReaders: 1,
+    });
   });
 });
