@@ -68,11 +68,6 @@ export function createDbHistoryDeps(
       for (const row of rows) {
         try {
           const decoded = decodeEvent({
-            id: row.id,
-            contractId: row.contractId,
-            ledger: row.ledger,
-            ledgerClosedAt: row.ledgerClosedAt.toISOString(),
-            txHash: row.txHash,
             topic: Array.isArray(row.topic) ? (row.topic as string[]) : [],
             value: row.value,
           });
