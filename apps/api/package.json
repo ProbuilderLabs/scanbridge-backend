@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
     "start": "node src/index.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "e2e:testnet": "node --env-file-if-exists=../../.env src/e2e/testnet.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
