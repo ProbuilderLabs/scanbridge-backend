@@ -140,4 +140,34 @@ describe("runRouter", () => {
     await runRouter(deps);
     expect(offers[0]?.until).toEqual(soon);
   });
+
+  it("sends a web push with modality and urgency only on offer and drops gone subscriptions", async () => {
+    const sent: { endpoint: string; payload: { modality: number; urgency: string } }[] = [];
+    const dropped: string[] = [];
+    const activeSub = { endpoint: "https://push.example.test/active", p256dh: "k1", auth: "a1" };
+    const goneSub = { endpoint: "https://push.example.test/gone", p256dh: "k2", auth: "a2" };
+
+    const { deps } = setup({
+      cases: [{ ...routine, modality: 4, urgency: "Stat" }],
+      pool: [reader("GA", 30)],
+      push: {
+        findSubscriptions: async (readers) => (readers.includes("GA") ? [activeSub, goneSub] : []),
+        send: async (sub, payload) => {
+          sent.push({ endpoint: sub.endpoint, payload });
+          return sub.endpoint === goneSub.endpoint ? "gone" : "sent";
+        },
+        drop: async (endpoint) => {
+          dropped.push(endpoint);
+        },
+      },
+    });
+
+    expect(await runRouter(deps)).toEqual({ offered: 1, waiting: 0, failed: 0 });
+    expect(sent).toEqual([
+      { endpoint: activeSub.endpoint, payload: { modality: 4, urgency: "Stat" } },
+      { endpoint: goneSub.endpoint, payload: { modality: 4, urgency: "Stat" } },
+    ]);
+    expect(Object.keys(sent[0]?.payload ?? {})).toEqual(["modality", "urgency"]);
+    expect(dropped).toEqual([goneSub.endpoint]);
+  });
 });

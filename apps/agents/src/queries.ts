@@ -4,7 +4,7 @@ import { and, asc, eq, gt, inArray, lt, ne, notInArray, sql } from "drizzle-orm"
 import { type CaseSnapshot, KEPT_STATUSES } from "./agents/keeper.ts";
 import type { Candidate } from "./agents/ranking.ts";
 
-const { agentActions, cases, offers, readers } = schema;
+const { agentActions, cases, offers, pushSubscriptions, readers } = schema;
 
 /** Cases whose deadline has passed, oldest first, from the indexer projection. */
 export async function findOverdueCases(db: Db, now: Date, limit = 50): Promise<CaseSnapshot[]> {
@@ -139,4 +139,22 @@ export async function hasDecision(
     )
     .limit(1);
   return Boolean(row);
+}
+
+/** Stored push subscriptions for a set of reader addresses. */
+export async function findPushSubscriptions(db: Db, readerAddresses: readonly string[]) {
+  if (readerAddresses.length === 0) return [];
+  return db
+    .select({
+      endpoint: pushSubscriptions.endpoint,
+      p256dh: pushSubscriptions.p256dh,
+      auth: pushSubscriptions.auth,
+    })
+    .from(pushSubscriptions)
+    .where(inArray(pushSubscriptions.readerAddress, [...readerAddresses]));
+}
+
+/** Drops an expired or revoked push subscription reported as gone by the push service. */
+export async function deletePushSubscription(db: Db, endpoint: string): Promise<void> {
+  await db.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint));
 }

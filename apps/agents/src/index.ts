@@ -4,6 +4,7 @@ import { casesClient, createInvoker, registryClient } from "@scanbridge/stellar"
 import { Keypair } from "@stellar/stellar-sdk";
 import { pino } from "pino";
 import { z } from "zod";
+import { createVapidPushSender } from "./push.ts";
 import { createAgents } from "./registry.ts";
 
 const env = loadEnv(
@@ -15,6 +16,9 @@ const env = loadEnv(
     CASES_CONTRACT_ID: z.string().optional(),
     KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
     ROUTER_INTERVAL_MS: z.coerce.number().int().positive().default(15_000),
+    VAPID_PUBLIC_KEY: z.string().optional(),
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    VAPID_SUBJECT: z.string().optional(),
   }),
 );
 const logger = pino({ level: env.LOG_LEVEL });
@@ -32,6 +36,15 @@ const invoker = createInvoker({
 const { db, close } = createDb(env.DATABASE_URL, { max: env.DATABASE_POOL_SIZE });
 const agents = createAgents({ keeperMs: env.KEEPER_INTERVAL_MS, routerMs: env.ROUTER_INTERVAL_MS });
 
+const pushSender =
+  env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
+    ? createVapidPushSender({
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateKey: env.VAPID_PRIVATE_KEY,
+        subject: env.VAPID_SUBJECT,
+      })
+    : undefined;
+
 for (const agent of agents) {
   await agent.start({
     logger: logger.child({ agent: agent.name }),
@@ -39,6 +52,7 @@ for (const agent of agents) {
     agentAddress: signer.publicKey(),
     cases: casesClient(invoker, ids.cases),
     registry: registryClient(invoker, ids.registry),
+    pushSender,
   });
 }
 logger.info(

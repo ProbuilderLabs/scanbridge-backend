@@ -1,17 +1,26 @@
 import { CasesErrorCode } from "@scanbridge/shared";
 import { ContractCallError } from "@scanbridge/stellar";
 import type { Agent } from "../agent.ts";
+import type { OfferPushPayload, PushSendResult, PushSubscriptionRecord } from "../push.ts";
 import {
   type AgentActionRecord,
   type CaseToRoute,
+  deletePushSubscription,
   findCandidates,
   findCasesToRoute,
+  findPushSubscriptions,
   hasDecision,
   previouslyOffered,
   recordAgentAction,
 } from "../queries.ts";
 import { every } from "../schedule.ts";
 import { type Candidate, OFFER_SIZE, offerUntil, type Ranked, rank } from "./ranking.ts";
+
+export interface RouterPushDeps {
+  findSubscriptions(readers: readonly string[]): Promise<PushSubscriptionRecord[]>;
+  send(subscription: PushSubscriptionRecord, payload: OfferPushPayload): Promise<PushSendResult>;
+  drop(endpoint: string): Promise<void>;
+}
 
 export interface RouterDeps {
   findCases(now: Date): Promise<CaseToRoute[]>;
@@ -22,6 +31,8 @@ export interface RouterDeps {
   offer(caseId: bigint, readers: string[], until: Date): Promise<{ hash: string }>;
   hasDecision(caseId: bigint, decision: string): Promise<boolean>;
   record(action: AgentActionRecord): Promise<void>;
+  /** Optional Web Push dispatcher for notifying shortlisted readers. */
+  push?: RouterPushDeps | undefined;
   now(): Date;
 }
 
@@ -95,6 +106,20 @@ export async function runRouter(deps: RouterDeps): Promise<RouterReport> {
         reason: `top ${readers.length} of ${ranked.length} candidates for a ${c.urgency} case`,
         txHash: hash,
       });
+      if (deps.push) {
+        const subs = await deps.push.findSubscriptions(readers);
+        const payload: OfferPushPayload = { modality: c.modality, urgency: c.urgency };
+        for (const sub of subs) {
+          try {
+            const outcome = await deps.push.send(sub, payload);
+            if (outcome === "gone") {
+              await deps.push.drop(sub.endpoint);
+            }
+          } catch {
+            // Delivery errors never roll back an already-landed onchain offer.
+          }
+        }
+      }
     } catch (error) {
       const claimed =
         error instanceof ContractCallError && error.code === CasesErrorCode.WrongStatus;
@@ -116,7 +141,14 @@ export function createRouterAgent(intervalMs: number): Agent {
   return {
     name: "router",
     trigger: "on a timer: shortlist the best eligible readers for open cases",
-    async start({ logger, db, cases, registry, agentAddress }) {
+    async start({ logger, db, cases, registry, agentAddress, pushSender }) {
+      const push = pushSender
+        ? {
+            findSubscriptions: (readers: readonly string[]) => findPushSubscriptions(db, readers),
+            send: pushSender,
+            drop: (endpoint: string) => deletePushSubscription(db, endpoint),
+          }
+        : undefined;
       loop = every(
         intervalMs,
         async () => {
@@ -129,6 +161,7 @@ export function createRouterAgent(intervalMs: number): Agent {
             offer: (caseId, readers, until) => cases.offer(agentAddress, caseId, readers, until),
             hasDecision: (caseId, decision) => hasDecision(db, "router", caseId, decision),
             record: (action) => recordAgentAction(db, action),
+            push,
             now: () => new Date(),
           });
           if (report.offered + report.failed > 0) logger.info(report, "router pass");

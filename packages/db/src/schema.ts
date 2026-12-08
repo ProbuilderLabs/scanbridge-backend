@@ -189,6 +189,20 @@ export const agentActions = pgTable(
   (t) => [index("agent_actions_case_idx").on(t.caseId)],
 );
 
+/** Web Push (VAPID) subscriptions registered by signed-in readers for offer alerts. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    readerAddress: text("reader_address").notNull(),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("push_subscriptions_reader_idx").on(t.readerAddress)],
+);
+
 // ---- indexer bookkeeping ------------------------------------------------
 
 export const chainEvents = pgTable(

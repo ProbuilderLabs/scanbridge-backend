@@ -10,6 +10,7 @@ import type { Reports } from "./reports/service.ts";
 import { type AuthDeps, authRoutes } from "./routes/auth.ts";
 import { chainRoutes } from "./routes/chain.ts";
 import { onboardingRoutes } from "./routes/onboarding.ts";
+import { createDbPushStore, type PushStore, pushRoutes } from "./routes/push.ts";
 import { readerRoutes } from "./routes/reader.ts";
 import { reportRoutes } from "./routes/reports.ts";
 import { studyRoutes } from "./routes/studies.ts";
@@ -33,6 +34,8 @@ export interface AppDeps {
   onboarding?: Onboarding;
   /** Wallet sign in. Without it no route that needs an account is served. */
   auth?: AuthDeps;
+  /** Optional custom push subscription store; defaults to Postgres when `db` is provided. */
+  pushStore?: PushStore;
   /** Browser origins allowed to call the API, e.g. the frontend. */
   corsOrigins?: readonly string[];
 }
@@ -60,6 +63,7 @@ export function createApp({
   reports,
   onboarding,
   auth,
+  pushStore,
   corsOrigins = [],
 }: AppDeps) {
   const app = new Hono();
@@ -113,6 +117,9 @@ export function createApp({
   }
   if (reports && auth) app.route("/v1", reportRoutes(reports, auth.sessions));
   if (onboarding && auth) app.route("/v1", onboardingRoutes(onboarding, auth.sessions));
+  if (auth && (pushStore || db)) {
+    app.route("/v1", pushRoutes(pushStore ?? createDbPushStore(db as Db), auth.sessions));
+  }
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 

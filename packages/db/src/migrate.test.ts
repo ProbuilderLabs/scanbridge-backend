@@ -21,6 +21,7 @@ describe.skipIf(!url)("migrations", () => {
         "facilities",
         "indexer_cursors",
         "offers",
+        "push_subscriptions",
         "readers",
         "reports",
         "studies",
