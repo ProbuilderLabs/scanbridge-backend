@@ -81,7 +81,6 @@ describe("QA agent (runQa)", () => {
       agent: "qa",
       caseId: 101n,
       decision: "pass",
-      txHash: undefined,
     });
   });
 
