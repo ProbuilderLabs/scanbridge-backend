@@ -1,4 +1,4 @@
-import { baseEnvSchema, loadEnv } from "@scanbridge/shared";
+import { baseEnvSchema, loadEnv, resolveContractIds } from "@scanbridge/shared";
 import { createRpcClient } from "@scanbridge/stellar";
 import { pino } from "pino";
 import { z } from "zod";
@@ -13,9 +13,11 @@ const env = loadEnv(
 const logger = pino({ level: env.LOG_LEVEL });
 const rpc = createRpcClient(env.STELLAR_RPC_URL);
 
-const contractIds = [env.REGISTRY_CONTRACT_ID, env.CASES_CONTRACT_ID].filter((id): id is string =>
-  Boolean(id),
-);
+const ids = resolveContractIds(env.STELLAR_NETWORK, {
+  registry: env.REGISTRY_CONTRACT_ID,
+  cases: env.CASES_CONTRACT_ID,
+});
+const contractIds = [ids.registry, ids.cases];
 
 // Milestone 0: follow the chain and log events. Milestone 2 stores the cursor
 // and events in Postgres and builds the case projections.
@@ -24,10 +26,6 @@ let stopping = false;
 
 async function poll() {
   const latest = await rpc.getLatestLedger();
-  if (contractIds.length === 0) {
-    logger.debug({ ledger: latest.sequence }, "no contract ids configured");
-    return;
-  }
   const page = cursor
     ? await rpc.getEvents({ cursor, contractIds })
     : await rpc.getEvents({ startLedger: latest.sequence, contractIds });
