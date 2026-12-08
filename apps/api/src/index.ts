@@ -2,7 +2,13 @@ import { serve } from "@hono/node-server";
 import { parseMasterKey } from "@scanbridge/crypto";
 import { createDb } from "@scanbridge/db";
 import { NETWORKS, resolveContractIds } from "@scanbridge/shared";
-import { caseViews, createReader } from "@scanbridge/stellar";
+import {
+  caseViews,
+  createInvoker,
+  createReader,
+  registryClient,
+  registryViews,
+} from "@scanbridge/stellar";
 import { type BlobStore, createFsStore, createS3Store } from "@scanbridge/storage";
 import { Keypair } from "@stellar/stellar-sdk";
 import { sql } from "drizzle-orm";
@@ -14,6 +20,7 @@ import { createWebAuth } from "./auth/web-auth.ts";
 import { loadApiEnv } from "./config.ts";
 import { createIntake } from "./intake/service.ts";
 import { createUploads } from "./intake/uploads.ts";
+import { createOnboarding, type Verifier } from "./onboarding/service.ts";
 import { createReports } from "./reports/service.ts";
 
 const env = loadApiEnv();
@@ -67,6 +74,26 @@ const intake = createIntake({ db, store, masterKey, cases: caseViews(reader, con
 const uploads = createUploads({ db, store, masterKey });
 const reports = createReports({ db, masterKey });
 
+let verifier: Verifier | undefined;
+if (env.DEMO_VERIFIER_SECRET) {
+  if (env.STELLAR_NETWORK !== "testnet" && env.STELLAR_NETWORK !== "local") {
+    throw new Error("DEMO_VERIFIER_SECRET is only for testnet and local networks");
+  }
+  const invoker = createInvoker({
+    rpcUrl: env.STELLAR_RPC_URL,
+    networkPassphrase,
+    signer: Keypair.fromSecret(env.DEMO_VERIFIER_SECRET),
+    allowHttp: env.STELLAR_RPC_URL.startsWith("http://"),
+  });
+  verifier = { address: invoker.address, ...registryClient(invoker, contracts.registry) };
+  logger.warn({ verifier: invoker.address }, "demo verifier on: new registrations are approved");
+}
+const onboarding = createOnboarding({
+  db,
+  registry: registryViews(reader, contracts.registry),
+  verifier,
+});
+
 const sweeper = setInterval(
   () => {
     uploads
@@ -100,6 +127,7 @@ const app = createApp({
   intake,
   uploads,
   reports,
+  onboarding,
   auth,
   corsOrigins: env.CORS_ORIGINS,
   checks: { stellarRpc: rpcHealthy, database: dbHealthy },
