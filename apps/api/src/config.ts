@@ -13,6 +13,8 @@ export const apiEnvSchema = baseEnvSchema.extend({
   S3_SECRET_ACCESS_KEY: z.string().default(""),
   S3_REGION: z.string().default("auto"),
   STORAGE_DIR: z.string().default(".data/blobs"),
+  /** Days to retain sealed study files after a case reaches a terminal state. */
+  RETENTION_DAYS: z.coerce.number().int().positive().default(90),
   REGISTRY_CONTRACT_ID: z.string().optional(),
   CASES_CONTRACT_ID: z.string().optional(),
   /** Secret seed (S...) the server signs sign in challenges with. Needs no funds. */

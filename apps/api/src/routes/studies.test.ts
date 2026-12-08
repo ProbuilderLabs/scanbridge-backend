@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createSessions } from "../auth/session.ts";
 import { IntakeError } from "../intake/manifest.ts";
-import { LinkError } from "../intake/service.ts";
+import { LinkError, StudyPurgedError } from "../intake/service.ts";
 import { UploadError } from "../intake/uploads.ts";
 import { studyRoutes } from "./studies.ts";
 
@@ -250,6 +250,23 @@ describe("GET /studies/:id", () => {
     expect((await get(`/studies/${VIEWABLE}/files/4`)).status).toBe(404);
     expect((await get("/studies/nope/files/0")).status).toBe(400);
     expect((await get(`/studies/${VIEWABLE}/files/-1`)).status).toBe(400);
+  });
+
+  it("returns 410 Gone with a clear message for a purged study", async () => {
+    const purgedId = "22222222-2222-4222-8222-222222222222";
+    const purgedAt = new Date("2026-09-01T00:00:00.000Z");
+    const intake = fakeIntake([]);
+    intake.viewable = async (_account, studyId) => {
+      if (studyId === purgedId) throw new StudyPurgedError(purgedId, purgedAt);
+      return null;
+    };
+    const app = routes(intake);
+    const res = await app.request(`http://x/studies/${purgedId}`, authed());
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({
+      error: "study_purged",
+      purgedAt: purgedAt.toISOString(),
+    });
   });
 });
 

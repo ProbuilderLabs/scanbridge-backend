@@ -80,3 +80,13 @@ unreadable, so keep it in the secret store and a backup.
 Rotation is not automated yet. To rotate: unwrap each `data_key_wrapped` with
 the old key, wrap it with the new one, update the row, then switch the
 environment. The sealed files themselves do not change.
+
+## Study file retention
+
+Sealed study files are purged daily once their linked case has been in a
+terminal state (`Paid`, `Refunded`, or `Split`) for more than `RETENTION_DAYS`
+(default `90`). The job deletes the encrypted blobs from object storage and
+sets `studies.deleted_at`, leaving `study_hash` and the file hashes in
+`studies.manifest` intact for auditability. Requests to `GET /v1/studies/:id`,
+`GET /v1/cases/:id/study`, or `GET /v1/studies/:id/files/:index` for a purged
+study return `410 Gone`.

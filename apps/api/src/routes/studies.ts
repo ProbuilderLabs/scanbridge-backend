@@ -12,7 +12,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { type AuthEnv, requireAccount, type Sessions } from "../auth/session.ts";
 import { cleanBrief, type FileKind, IntakeError, LIMITS } from "../intake/manifest.ts";
-import { type Intake, LinkError, type LinkFailure } from "../intake/service.ts";
+import { type Intake, LinkError, type LinkFailure, StudyPurgedError } from "../intake/service.ts";
 import { UploadError, type Uploads } from "../intake/uploads.ts";
 
 const form = z.object({
@@ -160,27 +160,73 @@ export function studyRoutes(
   app.get("/studies/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "invalid_request" }, 400);
-    const study = await intake.viewable(c.get("account"), id.data);
-    if (!study) return c.json({ error: "not_found" }, 404);
-    c.header("Cache-Control", "no-store");
-    return c.json(studyJson(study));
+    try {
+      const study = await intake.viewable(c.get("account"), id.data);
+      if (!study) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      return c.json(studyJson(study));
+    } catch (error) {
+      if (error instanceof StudyPurgedError) {
+        return c.json(
+          {
+            error: "study_purged",
+            message:
+              "This study's files have been purged under the data retention policy. Study hashes remain recorded.",
+            purgedAt: error.purgedAt.toISOString(),
+          },
+          410,
+        );
+      }
+      throw error;
+    }
   });
 
   /** The study behind a case, for the reader's workstation and the facility's case page. */
   app.get("/cases/:id/study", requireAccount(sessions), async (c) => {
     const id = caseIdParam.safeParse(c.req.param("id"));
     if (!id.success) return c.json({ error: "invalid_request" }, 400);
-    const study = await intake.viewableByCase(c.get("account"), id.data);
-    if (!study) return c.json({ error: "not_found" }, 404);
-    c.header("Cache-Control", "no-store");
-    return c.json(studyJson(study));
+    try {
+      const study = await intake.viewableByCase(c.get("account"), id.data);
+      if (!study) return c.json({ error: "not_found" }, 404);
+      c.header("Cache-Control", "no-store");
+      return c.json(studyJson(study));
+    } catch (error) {
+      if (error instanceof StudyPurgedError) {
+        return c.json(
+          {
+            error: "study_purged",
+            message:
+              "This study's files have been purged under the data retention policy. Study hashes remain recorded.",
+            purgedAt: error.purgedAt.toISOString(),
+          },
+          410,
+        );
+      }
+      throw error;
+    }
   });
 
   app.get("/studies/:id/files/:index", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
     const index = z.coerce.number().int().min(0).safeParse(c.req.param("index"));
     if (!id.success || !index.success) return c.json({ error: "invalid_request" }, 400);
-    const study = await intake.viewable(c.get("account"), id.data);
+    let study: ViewableStudy | null;
+    try {
+      study = await intake.viewable(c.get("account"), id.data);
+    } catch (error) {
+      if (error instanceof StudyPurgedError) {
+        return c.json(
+          {
+            error: "study_purged",
+            message:
+              "This study's files have been purged under the data retention policy. Study hashes remain recorded.",
+            purgedAt: error.purgedAt.toISOString(),
+          },
+          410,
+        );
+      }
+      throw error;
+    }
     const entry = study?.manifest.files.find((f) => f.index === index.data);
     if (!study || !entry) return c.json({ error: "not_found" }, 404);
     const bytes = await intake.readFile(study.studyId, entry.index);

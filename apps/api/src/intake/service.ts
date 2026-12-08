@@ -23,6 +23,16 @@ export interface IntakeDeps {
 
 export type LinkFailure = "study_not_found" | "case_not_found" | "mismatch" | "conflict";
 
+export class StudyPurgedError extends Error {
+  readonly studyId: string;
+  readonly purgedAt: Date;
+  constructor(studyId: string, purgedAt: Date) {
+    super("study files have been purged under the retention policy");
+    this.studyId = studyId;
+    this.purgedAt = purgedAt;
+  }
+}
+
 export class LinkError extends Error {
   override name = "LinkError";
   readonly reason: LinkFailure;
@@ -174,7 +184,13 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
         .from(studies)
         .leftJoin(caseRows, eq(caseRows.id, studies.caseId))
         .where(eq(studies.id, studyId));
-      if (!row || row.deletedAt) return null;
+      if (!row) return null;
+      if (row.deletedAt) {
+        if (row.facility === account || row.reader === account) {
+          throw new StudyPurgedError(studyId, row.deletedAt);
+        }
+        return null;
+      }
       let role: ViewerRole | null = null;
       if (row.facility === account) role = "facility";
       else if (row.reader === account && row.status && READER_CAN_VIEW.has(row.status)) {

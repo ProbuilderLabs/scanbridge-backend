@@ -18,6 +18,11 @@ import { createApp } from "./app.ts";
 import { createSessions } from "./auth/session.ts";
 import { createWebAuth } from "./auth/web-auth.ts";
 import { loadApiEnv } from "./config.ts";
+import {
+  createDbRetentionRepo,
+  createRetentionJob,
+  RETENTION_INTERVAL_MS,
+} from "./intake/retention.ts";
 import { createIntake } from "./intake/service.ts";
 import { createUploads } from "./intake/uploads.ts";
 import { createOnboarding, type Verifier } from "./onboarding/service.ts";
@@ -105,6 +110,23 @@ const sweeper = setInterval(
 );
 sweeper.unref();
 
+const retention = createRetentionJob({
+  repo: createDbRetentionRepo(db),
+  store,
+  retentionDays: env.RETENTION_DAYS,
+  logger,
+});
+const retentionTimer = setInterval(() => {
+  retention
+    .purgeExpired()
+    .then(
+      (res) =>
+        (res.purged > 0 || res.errors > 0) && logger.info(res, "study retention pass complete"),
+    )
+    .catch((err: unknown) => logger.error({ err }, "study retention pass failed"));
+}, RETENTION_INTERVAL_MS);
+retentionTimer.unref();
+
 const auth = {
   networkPassphrase,
   webAuth: createWebAuth({
@@ -141,6 +163,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     logger.info({ signal }, "shutting down");
     clearInterval(sweeper);
+    clearInterval(retentionTimer);
     server.close(() => {
       close().finally(() => process.exit(0));
     });
