@@ -160,6 +160,29 @@ sequenceDiagram
   types are sniffed from content (DICOM, JPEG, PNG, PDF), never trusted from
   the name.
 
+### Resumable uploads
+
+A phone on a weak connection can upload each file in chunks over tus 1.0.0
+(core, creation, termination and expiration), implemented in
+`apps/api/src/routes/uploads.ts`.
+
+- `POST /v1/uploads` with `Upload-Length` creates an upload for one file and
+  returns its `Location`. `HEAD` gives the offset to resume from, `PATCH`
+  sends the next chunk at exactly that offset, and a wrong offset gets 409
+  with the offset the server has.
+- Each upload has its own data key, wrapped by `MASTER_KEY` with the upload id
+  as associated data. Each chunk is sealed with the upload id and its offset,
+  and stored as its own object, `uploads/<uuid>/<offset>.<random>`, because S3
+  cannot append. The random suffix and a conditional update on the offset
+  mean two racing writers can never both land; the loser deletes its chunk.
+- `POST /v1/studies` with `{ modality, region, question, uploads: [ids] }`
+  opens the finished uploads in order, ingests them like a multipart upload,
+  then deletes the uploads.
+- Limits: 8 MiB per chunk, 100 unfinished uploads per facility, and uploads
+  expire after 24 hours. The API sweeps expired uploads every hour.
+- CORS allows the tus headers and exposes `Location`, `Upload-Offset`,
+  `Upload-Length` and `Upload-Expires` to the browser.
+
 ## Indexer
 
 - Polls `getEvents` for both contracts from a cursor kept in
@@ -196,6 +219,7 @@ erDiagram
   readers ||--o{ cases : claims
   cases ||--o{ offers : "shortlists"
   studies ||--o| cases : "linked to"
+  facilities ||--o{ uploads : "sends"
   cases ||--o| reports : has
   cases ||--o{ agent_actions : "decisions about"
 ```
@@ -205,6 +229,7 @@ erDiagram
 | `facilities`, `readers`           | Indexer projection | Registry state, plus offchain profile fields                    |
 | `cases`, `offers`                 | Indexer projection | Case status, money, deadlines, shortlists, settling transaction |
 | `studies`                         | API                | Manifest, wrapped key, sealed brief, link to the case           |
+| `uploads`                         | API                | Unfinished resumable uploads: offset, chunk list, wrapped key   |
 | `reports`                         | API                | Sealed report, its hash, critical flag, acknowledgement         |
 | `agent_actions`                   | Agents             | What each agent saw, decided and why, with the transaction      |
 | `chain_events`, `indexer_cursors` | Indexer            | Raw events and how far each stream has been read                |
@@ -232,7 +257,8 @@ and applied with `pnpm --filter @scanbridge/db migrate`.
 | Two processes share the agent key | Sequence errors; run one agents process per key                                                                                                 |
 | Indexer behind less than 7 days   | It catches up from its cursor on restart                                                                                                        |
 | Indexer behind more than 7 days   | It clamps to the oldest ledger RPC serves; replay the gap from full history                                                                     |
-| Upload or link interrupted        | A study is linked only once its case exists onchain; the frontend keeps the study id and retries the link, so nothing is uploaded or paid twice |
+| Upload interrupted                | The client asks `HEAD /v1/uploads/:id` for the offset and sends the rest; chunks already stored are kept for 24 hours                           |
+| Link interrupted                  | A study is linked only once its case exists onchain; the frontend keeps the study id and retries the link, so nothing is uploaded or paid twice |
 
 ## Testing strategy
 
