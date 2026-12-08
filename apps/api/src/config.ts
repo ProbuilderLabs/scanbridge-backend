@@ -14,6 +14,18 @@ export const apiEnvSchema = baseEnvSchema.extend({
   STORAGE_DIR: z.string().default(".data/blobs"),
   REGISTRY_CONTRACT_ID: z.string().optional(),
   CASES_CONTRACT_ID: z.string().optional(),
+  /** Secret seed (S...) the server signs sign in challenges with. Needs no funds. */
+  AUTH_SIGNING_SECRET: z.string().startsWith("S"),
+  /** Signs session tokens; 32 bytes or more. */
+  SESSION_SECRET: z.string().min(32),
+  SESSION_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(8 * 3600),
+  /** Domain of the service and of this API, bound into every challenge. */
+  AUTH_HOME_DOMAIN: z.string().default("localhost"),
+  AUTH_WEB_DOMAIN: z.string().default("localhost"),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
