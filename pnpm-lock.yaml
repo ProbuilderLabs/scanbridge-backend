@@ -59,6 +59,9 @@ importers:
       '@scanbridge/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@scanbridge/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(postgres@4.2.0)
