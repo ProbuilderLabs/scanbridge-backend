@@ -5,6 +5,7 @@ import {
   findCandidates,
   findCasesToRoute,
   findOverdueCases,
+  hasDecision,
   previouslyOffered,
   recordAgentAction,
 } from "./queries.ts";
@@ -156,5 +157,8 @@ describe.skipIf(!TEST_DATABASE_URL)("agent queries", () => {
       reason: "",
     });
     expect((await previouslyOffered(db, 7n)).sort()).toEqual(["GA", "GB", "GC"]);
+    expect(await hasDecision(db, "router", 7n, "offer")).toBe(true);
+    expect(await hasDecision(db, "router", 7n, "exhausted")).toBe(false);
+    expect(await hasDecision(db, "keeper", 7n, "offer")).toBe(false);
   });
 });
