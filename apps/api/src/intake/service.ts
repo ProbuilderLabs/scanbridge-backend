@@ -4,7 +4,7 @@ import { type Db, schema } from "@scanbridge/db";
 import type { OnchainCase } from "@scanbridge/stellar";
 import type { BlobStore } from "@scanbridge/storage";
 import { and, eq, isNull } from "drizzle-orm";
-import { buildManifest, IntakeError, type Manifest } from "./manifest.ts";
+import { type Brief, buildManifest, IntakeError, type Manifest } from "./manifest.ts";
 
 const { cases: caseRows, facilities, studies } = schema;
 
@@ -41,6 +41,13 @@ export interface StoredStudy {
 
 const fileKey = (studyId: string, index: number) => `studies/${studyId}/${index}`;
 const fileContext = (studyId: string, index: number) => `study:${studyId}:${index}`;
+const briefContext = (studyId: string) => `study:${studyId}:brief`;
+
+const sealBrief = (brief: Brief, dataKey: Uint8Array, studyId: string) =>
+  seal(Buffer.from(JSON.stringify(brief)), dataKey, briefContext(studyId)).toString("base64");
+
+const openBrief = (sealed: string, dataKey: Uint8Array, studyId: string): Brief =>
+  JSON.parse(open(Buffer.from(sealed, "base64"), dataKey, briefContext(studyId)).toString());
 
 export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
   return {
@@ -48,7 +55,12 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
      * Checks, seals and stores a study for an active facility. The returned
      * hash is what the facility passes to `open_case`.
      */
-    async ingest(facility: string, modality: number, files: readonly Uint8Array[]) {
+    async ingest(
+      facility: string,
+      modality: number,
+      files: readonly Uint8Array[],
+      brief: Brief | null = null,
+    ) {
       const [owner] = await db
         .select({ status: facilities.status })
         .from(facilities)
@@ -59,14 +71,28 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
 
       const { manifest, studyHash } = buildManifest(modality, files);
       const [existing] = await db
-        .select({ id: studies.id, facility: studies.facilityAddress })
+        .select({
+          id: studies.id,
+          facility: studies.facilityAddress,
+          wrapped: studies.dataKeyWrapped,
+        })
         .from(studies)
         .where(eq(studies.studyHash, studyHash));
       // Never hand one facility's study id to another.
       if (existing && existing.facility !== facility) {
         throw new IntakeError("these files were already uploaded by another facility");
       }
-      if (existing) return { studyId: existing.id, studyHash, manifest, duplicate: true };
+      if (existing) {
+        // A repeat upload, e.g. after a failed open_case, may correct the brief.
+        if (brief) {
+          const dataKey = unwrapDataKey(existing.wrapped, masterKey, existing.id);
+          await db
+            .update(studies)
+            .set({ briefSealed: sealBrief(brief, dataKey, existing.id) })
+            .where(eq(studies.id, existing.id));
+        }
+        return { studyId: existing.id, studyHash, manifest, duplicate: true };
+      }
 
       const studyId = randomUUID();
       const dataKey = generateDataKey();
@@ -82,6 +108,7 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
         objectKey: `studies/${studyId}`,
         dataKeyWrapped: wrapDataKey(dataKey, masterKey, studyId),
         manifest,
+        briefSealed: brief ? sealBrief(brief, dataKey, studyId) : null,
       });
       return { studyId, studyHash, manifest, duplicate: false };
     },
@@ -138,6 +165,8 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
           caseId: studies.caseId,
           studyHash: studies.studyHash,
           manifest: studies.manifest,
+          briefSealed: studies.briefSealed,
+          wrapped: studies.dataKeyWrapped,
           deletedAt: studies.deletedAt,
           reader: caseRows.readerAddress,
           status: caseRows.status,
@@ -158,6 +187,9 @@ export function createIntake({ db, store, masterKey, cases }: IntakeDeps) {
         caseId: row.caseId,
         studyHash: row.studyHash,
         manifest: row.manifest as Manifest,
+        brief: row.briefSealed
+          ? openBrief(row.briefSealed, unwrapDataKey(row.wrapped, masterKey, studyId), studyId)
+          : null,
       };
     },
 

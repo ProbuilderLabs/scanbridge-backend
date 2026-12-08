@@ -70,3 +70,24 @@ export function buildManifest(
   const manifest: Manifest = { version: 1, modality, files: entries };
   return { manifest, studyHash: hashCanonical(manifest) };
 }
+
+/** What the facility tells the reader about the study. Never part of the hash. */
+export interface Brief {
+  region: string | null;
+  question: string | null;
+}
+
+export const BRIEF_LIMITS = { region: 80, question: 1000 } as const;
+
+/** Trims the brief and checks its lengths; null when there is nothing in it. */
+export function cleanBrief(region?: string | null, question?: string | null): Brief | null {
+  const r = region?.trim() || null;
+  const q = question?.trim() || null;
+  if (r && r.length > BRIEF_LIMITS.region) {
+    throw new IntakeError(`region is longer than ${BRIEF_LIMITS.region} characters`);
+  }
+  if (q && q.length > BRIEF_LIMITS.question) {
+    throw new IntakeError(`clinical question is longer than ${BRIEF_LIMITS.question} characters`);
+  }
+  return r || q ? { region: r, question: q } : null;
+}

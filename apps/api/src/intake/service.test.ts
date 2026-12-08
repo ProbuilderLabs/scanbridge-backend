@@ -73,6 +73,31 @@ describe.skipIf(!TEST_DATABASE_URL)("intake service", () => {
     expect(await intake.readFile(studyId, 5)).toBeNull();
   });
 
+  it("seals the brief and gives it back to whoever may view the study", async () => {
+    const brief = { region: "Chest, PA", question: "Cough for 10 days. Pneumonia or TB?" };
+    const { studyId } = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(40)], brief);
+    const [row] = await db.select().from(schema.studies).where(eq(schema.studies.id, studyId));
+    expect(row?.briefSealed).toBeTruthy();
+    expect(row?.briefSealed).not.toContain("Pneumonia");
+    expect(Buffer.from(row?.briefSealed ?? "", "base64").includes("Pneumonia")).toBe(false);
+    expect((await intake.viewable(FACILITY, studyId))?.brief).toEqual(brief);
+
+    const plain = await intake.ingest(FACILITY, Modality.XRAY, [jpeg(41)]);
+    expect((await intake.viewable(FACILITY, plain.studyId))?.brief).toBeNull();
+  });
+
+  it("lets a repeat upload correct the brief", async () => {
+    const first = await intake.ingest(FACILITY, Modality.ECG, [jpeg(42)], {
+      region: null,
+      question: "Palpitations",
+    });
+    await intake.ingest(FACILITY, Modality.ECG, [jpeg(42)], {
+      region: null,
+      question: "Chest pain",
+    });
+    expect((await intake.viewable(FACILITY, first.studyId))?.brief?.question).toBe("Chest pain");
+  });
+
   it("returns the existing study for a repeat upload", async () => {
     const first = await intake.ingest(FACILITY, Modality.ECG, [jpeg(3)]);
     const again = await intake.ingest(FACILITY, Modality.ECG, [jpeg(3)]);

@@ -1,0 +1,1 @@
+ALTER TABLE "studies" ADD COLUMN "brief_sealed" text;
