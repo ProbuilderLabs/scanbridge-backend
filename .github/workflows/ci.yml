@@ -29,6 +29,7 @@ jobs:
           --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://scanbridge:scanbridge@localhost:5432/scanbridge
+      TEST_S3_ENDPOINT: http://localhost:8333
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -37,6 +38,12 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Service containers cannot take a command, so start the S3 server here.
+      - name: Start S3 server
+        run: |
+          docker run -d --name s3 -p 8333:8333 chrislusf/seaweedfs:latest server -s3 -dir=/data
+          for i in $(seq 1 30); do curl -s -o /dev/null localhost:8333 && exit 0; sleep 1; done
+          docker logs s3; exit 1
       - name: Lint and format
         run: pnpm ci:check
       - name: Typecheck
