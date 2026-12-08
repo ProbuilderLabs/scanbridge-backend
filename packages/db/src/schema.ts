@@ -1,5 +1,11 @@
-// Offchain state. Onchain data (cases, readers) is a projection rebuilt by the
-// indexer from contract events; the contracts stay the source of truth.
+// Two kinds of tables live here:
+//
+// - Projections of onchain state (facilities, readers, cases, offers), keyed by
+//   Stellar address or onchain case id and written only by the indexer from
+//   contract events. The contracts stay the source of truth; these tables can
+//   be dropped and rebuilt by replaying events.
+// - Offchain state (profiles, studies, agent actions) written by the API and
+//   the agents.
 import {
   bigint,
   boolean,
@@ -8,9 +14,9 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
-  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -26,53 +32,104 @@ export const caseStatus = pgEnum("case_status", [
 export const urgency = pgEnum("urgency", ["Routine", "Urgent", "Stat"]);
 export const recordStatus = pgEnum("record_status", ["Pending", "Active", "Suspended"]);
 
-const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const tz = (name: string) => timestamp(name, { withTimezone: true });
+const createdAt = () => tz("created_at").notNull().defaultNow();
+const updatedAt = () => tz("updated_at").notNull().defaultNow();
+/** Token amounts in the token's smallest unit (USDC has 7 decimals). */
+const amount = (name: string) => bigint(name, { mode: "bigint" });
+
+// ---- projections --------------------------------------------------------
 
 export const facilities = pgTable("facilities", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  accountAddress: text("account_address").notNull().unique(),
-  name: text("name").notNull(),
+  accountAddress: text("account_address").primaryKey(),
   country: text("country").notNull(),
   status: recordStatus("status").notNull().default("Pending"),
-  createdAt: createdAt(),
+  verifiedBy: text("verified_by"),
+  suspendReason: text("suspend_reason"),
+  /** Offchain profile, filled in during onboarding. */
+  name: text("name"),
+  registeredAt: tz("registered_at").notNull(),
+  updatedAt: updatedAt(),
 });
 
 export const readers = pgTable("readers", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  accountAddress: text("account_address").notNull().unique(),
-  displayName: text("display_name").notNull(),
-  licenseNumber: text("license_number").notNull(),
-  modalities: integer("modalities").notNull().default(0),
-  jurisdictions: text("jurisdictions").array().notNull().default([]),
-  licenseExpiry: timestamp("license_expiry", { withTimezone: true }),
-  timezone: text("timezone").notNull().default("UTC"),
+  accountAddress: text("account_address").primaryKey(),
   status: recordStatus("status").notNull().default("Pending"),
-  createdAt: createdAt(),
+  available: boolean("available").notNull().default(false),
+  /** Bit flags, see `Modality` in @scanbridge/shared. */
+  modalities: integer("modalities").notNull().default(0),
+  licenseExpiry: tz("license_expiry"),
+  verifiedBy: text("verified_by"),
+  suspendReason: text("suspend_reason"),
+  completed: integer("completed").notNull().default(0),
+  claimExpired: integer("claim_expired").notNull().default(0),
+  disputesLost: integer("disputes_lost").notNull().default(0),
+  disputesWon: integer("disputes_won").notNull().default(0),
+  /** Offchain profile, filled in during onboarding. */
+  displayName: text("display_name"),
+  timezone: text("timezone").notNull().default("UTC"),
+  registeredAt: tz("registered_at").notNull(),
+  updatedAt: updatedAt(),
 });
 
 export const cases = pgTable(
   "cases",
   {
-    id: uuid("id").primaryKey().defaultRandom(),
-    onchainId: bigint("onchain_id", { mode: "bigint" }).unique(),
-    facilityId: uuid("facility_id")
-      .notNull()
-      .references(() => facilities.id),
-    readerId: uuid("reader_id").references(() => readers.id),
+    id: bigint("id", { mode: "bigint" }).primaryKey(),
+    facilityAddress: text("facility_address").notNull(),
+    readerAddress: text("reader_address"),
     modality: integer("modality").notNull(),
+    jurisdiction: text("jurisdiction").notNull(),
     urgency: urgency("urgency").notNull(),
-    /** USDC in stroops (7 decimals). */
-    price: bigint("price", { mode: "bigint" }).notNull(),
+    price: amount("price").notNull(),
     status: caseStatus("status").notNull(),
-    studyHash: text("study_hash").notNull(),
+    /** Mirrors the contract: claim by, report by or review ends, by status. */
+    deadline: tz("deadline"),
     reportHash: text("report_hash"),
-    critical: boolean("critical").notNull().default(false),
-    claimDeadline: timestamp("claim_deadline", { withTimezone: true }),
-    reportDeadline: timestamp("report_deadline", { withTimezone: true }),
-    reviewDeadline: timestamp("review_deadline", { withTimezone: true }),
+    disputeReasonHash: text("dispute_reason_hash"),
+    readerAmount: amount("reader_amount"),
+    facilityRefund: amount("facility_refund"),
+    fee: amount("fee"),
+    openedAt: tz("opened_at").notNull(),
+    settledAt: tz("settled_at"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("cases_status_deadline_idx").on(t.status, t.deadline),
+    index("cases_facility_idx").on(t.facilityAddress),
+    index("cases_reader_idx").on(t.readerAddress),
+  ],
+);
+
+export const offers = pgTable(
+  "offers",
+  {
+    caseId: bigint("case_id", { mode: "bigint" }).notNull(),
+    readerAddress: text("reader_address").notNull(),
+    until: tz("until").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("cases_status_idx").on(t.status), index("cases_facility_idx").on(t.facilityId)],
+  (t) => [primaryKey({ columns: [t.caseId, t.readerAddress] })],
+);
+
+// ---- offchain -----------------------------------------------------------
+
+export const studies = pgTable(
+  "studies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    facilityAddress: text("facility_address").notNull(),
+    /** Set once the intake agent has opened the case onchain. */
+    caseId: bigint("case_id", { mode: "bigint" }).unique(),
+    studyHash: text("study_hash").notNull().unique(),
+    objectKey: text("object_key").notNull(),
+    /** Per study data key, wrapped by the master key. */
+    dataKeyWrapped: text("data_key_wrapped").notNull(),
+    manifest: jsonb("manifest").notNull(),
+    deletedAt: tz("deleted_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("studies_facility_idx").on(t.facilityAddress)],
 );
 
 export const agentActions = pgTable(
@@ -80,7 +137,7 @@ export const agentActions = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     agent: text("agent").notNull(),
-    caseId: uuid("case_id").references(() => cases.id),
+    caseId: bigint("case_id", { mode: "bigint" }),
     input: jsonb("input").notNull(),
     decision: text("decision").notNull(),
     reason: text("reason").notNull(),
@@ -90,14 +147,19 @@ export const agentActions = pgTable(
   (t) => [index("agent_actions_case_idx").on(t.caseId)],
 );
 
+// ---- indexer bookkeeping ------------------------------------------------
+
 export const chainEvents = pgTable(
   "chain_events",
   {
-    /** RPC event id, unique per event. */
+    /** RPC event id, unique per event. Inserting it is what makes replay safe. */
     id: text("id").primaryKey(),
     contractId: text("contract_id").notNull(),
+    name: text("name"),
     ledger: integer("ledger").notNull(),
+    ledgerClosedAt: tz("ledger_closed_at").notNull(),
     txHash: text("tx_hash").notNull(),
+    /** Base64 XDR, as returned by RPC. */
     topic: jsonb("topic").notNull(),
     value: text("value").notNull(),
     createdAt: createdAt(),
@@ -105,12 +167,10 @@ export const chainEvents = pgTable(
   (t) => [index("chain_events_ledger_idx").on(t.ledger)],
 );
 
-export const indexerCursors = pgTable(
-  "indexer_cursors",
-  {
-    stream: text("stream").notNull(),
-    cursor: text("cursor").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [uniqueIndex("indexer_cursors_stream_idx").on(t.stream)],
-);
+export const indexerCursors = pgTable("indexer_cursors", {
+  stream: text("stream").primaryKey(),
+  cursor: text("cursor").notNull(),
+  /** Latest ledger seen, for lag reporting. */
+  ledger: integer("ledger").notNull(),
+  updatedAt: updatedAt(),
+});
