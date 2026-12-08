@@ -11,6 +11,7 @@ export const apiEnvSchema = baseEnvSchema.extend({
   S3_BUCKET: z.string().default("scanbridge-studies"),
   S3_ACCESS_KEY_ID: z.string().default(""),
   S3_SECRET_ACCESS_KEY: z.string().default(""),
+  S3_REGION: z.string().default("auto"),
   STORAGE_DIR: z.string().default(".data/blobs"),
   REGISTRY_CONTRACT_ID: z.string().optional(),
   CASES_CONTRACT_ID: z.string().optional(),
